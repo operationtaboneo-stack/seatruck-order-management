@@ -22,6 +22,7 @@ login.bat / push.bat / pull.bat / logout.bat   perintah clasp (Apps Script)
 simpan.bat                                     simpan perubahan ke GitHub (commit + push)
 .clasp.json                                    Script ID + rootDir "src"
 .gitignore / .gitattributes                    pengaturan Git
+assets/                                        ikon aplikasi (favicon) & manifest
 pages.config.json                              URL API Apps Script (/exec) untuk tampilan GitHub Pages
 tools/build-pages.js                           membangun _site/index.html dari src/ untuk GitHub Pages
 .github/workflows/pages.yml                    GitHub Actions: build + publikasi GitHub Pages setiap push ke main
@@ -103,6 +104,10 @@ src/
 - Tampilan memanggil server di URL yang tertulis di **`pages.config.json`**. Jika suatu saat membuat **New deployment** di Apps Script (URL `/exec` berganti), ganti `apiUrl` di file itu lalu `simpan.bat`.
 - Coba build di komputer: `node tools/build-pages.js` → hasil di `_site/index.html` (tidak di-commit).
 - User perlu login sekali lagi saat pertama membuka alamat GitHub Pages (login tersimpan per alamat).
+
+### Logo / ikon tab browser
+- Ikon ada di folder `assets/` (`favicon.svg`, `favicon.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `manifest.webmanifest`) dan ikut dipublikasikan ke GitHub Pages. Link Apps Script `/exec` memakai `favicon.png` dari alamat GitHub Pages (`setFaviconUrl` di `Code.js`).
+- Untuk mengganti logo: ubah `tools/make-icons.js` (atau timpa file di `assets/`), jalankan `node tools/make-icons.js`, lalu `simpan.bat`. Browser menyimpan favicon di cache, jadi lihat hasilnya dengan Ctrl+F5.
 
 ## Aturan bisnis
 

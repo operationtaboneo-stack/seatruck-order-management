@@ -43,5 +43,8 @@ if (html.indexOf('<?') !== -1) {
 
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'index.html'), html);
+// ikon, manifest, dll. dari assets/ ke akar situs
+const assets = path.join(root, 'assets');
+if (fs.existsSync(assets)) fs.readdirSync(assets).forEach((f) => fs.copyFileSync(path.join(assets, f), path.join(out, f)));
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 console.log('OK: _site/index.html (' + Math.round(html.length / 1024) + ' KB), API: ' + apiUrl);
