@@ -79,7 +79,14 @@ var ICON_PATHS = {
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/><path d="M10 11v5.5M14 11v5.5"/>',
   ticket: '<path d="M3 8.5V6a1.5 1.5 0 0 1 1.5-1.5h15A1.5 1.5 0 0 1 21 6v2.5a2.5 2.5 0 0 0 0 5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-4.5a2.5 2.5 0 0 0 0-5z"/><path d="M14.5 5v2M14.5 11v2M14.5 17v2"/>',
   download: '<path d="M12 4v11M7 10.5l5 5 5-5M4.5 19.5h15"/>',
-  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m20.5 16-5-5-9 8.5"/>'
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m20.5 16-5-5-9 8.5"/>',
+  filter: '<path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  type: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>',
+  hash: '<path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h16M3.5 15h16"/>',
+  seat: '<path d="M7 4.5h6.5a2 2 0 0 1 2 2V13H9a2 2 0 0 1-2-2z"/><path d="M5 13h13.5a1.5 1.5 0 0 1 1.5 1.5V16H5zM7 16v4M18 16v4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'
 };
 var LOGO_SVG = '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">' +
   '<circle cx="20" cy="20" r="17" stroke-width="3.6"/><path d="M11.5 22.5h17l-2.4 4.6H13.9z" fill="currentColor" stroke-width="1.4"/>' +
@@ -173,7 +180,7 @@ function avatar(name) {
 
 /** Animasi masuk berurutan untuk elemen utama dan baris tabel. */
 function animateIn(root) {
-  var sel = '.section-title, .page-sub, .toolbar, .card, .trip-card, .dcard, .dash-head';
+  var sel = '.page-hero, .section-title, .page-sub, .toolbar, .card, .trip-card, .dcard, .dash-head, .ticket-row, .tl-group';
   var els = $all(sel, root).filter(function (el) { var p = el.parentElement; return !(p && p.closest(sel)); });
   els.forEach(function (el, i) { el.style.setProperty('--i', Math.min(i, 12)); el.classList.add('anim-in'); });
   $all('tbody tr', root).slice(0, 30).forEach(function (tr, i) { tr.style.setProperty('--i', i); tr.classList.add('anim-row'); });
@@ -269,7 +276,8 @@ function call(action, payload, opts) {
 /* ----------------------------- modal ----------------------------- */
 function openModal(title, html, opts) {
   opts = opts || {};
-  $('#modalTitle').textContent = title;
+  var mi = modalIcon(title, opts.icon);
+  $('#modalTitle').innerHTML = '<span class="mh-ico' + (mi.danger ? ' danger' : '') + '">' + icon(mi.icon) + '</span><span>' + esc(title) + '</span>';
   $('#modalBody').innerHTML = html;
   $('.modal-box').classList.toggle('wide', !!opts.wide);
   $('[data-close]', $('#modal')).classList.toggle('hidden', !!opts.locked);
@@ -573,14 +581,168 @@ function go(view) {
   }
 }
 
+/* ============================ DEKORASI ============================ */
+var WAVE_PATH = 'M0 60 C150 20 300 100 450 60 S750 20 900 60 S1050 100 1200 60 V120 H0z';
+function waveSvg(cls) {
+  return '<svg class="wave ' + (cls || '') + '" viewBox="0 0 1200 120" preserveAspectRatio="none"><path d="' + WAVE_PATH + '"/></svg>';
+}
+/** Lapisan hiasan hero: watermark ikon besar + ombak bergerak. */
+function heroDecor(view) {
+  return '<span class="ph-mark" data-phase="14000">' + icon(NAV_ICON[view] || 'ship') + '</span>' +
+    '<div class="ph-waves">' + waveSvg('w1') + waveSvg('w2') + '</div>';
+}
+function greeting() {
+  var h = witaDate(nowMs()).getUTCHours();
+  if (h < 11) return { text: 'Selamat pagi', icon: 'sun' };
+  if (h < 15) return { text: 'Selamat siang', icon: 'sun' };
+  if (h < 18) return { text: 'Selamat sore', icon: 'sun' };
+  return { text: 'Selamat malam', icon: 'moon' };
+}
+/** Bungkus judul halaman pertama menjadi hero berhias (+ subjudul & chip ringkasan). */
+function buildHero(m, title) {
+  var hero = document.createElement('div');
+  hero.className = 'page-hero';
+  hero.innerHTML = heroDecor(S.view);
+  m.insertBefore(hero, title);
+  hero.appendChild(title);
+  var h2 = $('h2', title);
+  if (h2) h2.insertAdjacentHTML('afterbegin', '<span class="ph-icon" data-phase="4500">' + icon(NAV_ICON[S.view] || 'dashboard') + '</span>');
+  if (PAGE_SUB[S.view]) hero.insertAdjacentHTML('beforeend', '<p class="page-sub">' + esc(PAGE_SUB[S.view]) + '</p>');
+  var stats = heroStats(S.view);
+  if (stats.length) {
+    hero.insertAdjacentHTML('beforeend', '<div class="ph-stats">' + stats.map(function (x) {
+      return '<span class="ph-stat"><i style="--c:' + x[2] + '"></i><b data-count="' + x[0] + '">0</b>' + esc(x[1]) + '</span>';
+    }).join('') + '</div>');
+  }
+  // fase animasi berkelanjutan agar tidak "melompat" saat render ulang diam-diam
+  $all('[data-phase]', hero).forEach(function (el) { el.style.animationDelay = -(Date.now() % Number(el.dataset.phase)) + 'ms'; });
+}
+/** Chip ringkasan per menu: [angka, label, warna]. */
+function heroStats(view) {
+  var d = S.data || {}, t = today(), G = '#2f8f5b', B = '#3256c7', O = '#c27c0e', R = '#e5484d', P = '#7c3aed';
+  var cnt = function (arr, fn) { return (arr || []).filter(fn).length; };
+  if (view === 'trips') {
+    var up = (d.trips || []).filter(function (x) { return x.date >= t && x.status !== 'CANCELLED'; });
+    return [[up.length, ' perjalanan mendatang', G], [cnt(up, function (x) { return x.state === 'BUKA' || x.state === 'WAR'; }), ' sedang dibuka', B],
+      [cnt(up, function (x) { return x.state === 'BELUM_BUKA'; }), ' belum buka', O], [cnt(up, function (x) { return x.state === 'PENUH'; }), ' penuh', R]];
+  }
+  if (view === 'templates') {
+    return [[(d.templates || []).length, ' template', G], [cnt(d.templates, function (x) { return x.active; }), ' aktif', B]];
+  }
+  if (view === 'delivery') {
+    return [[cnt(d.delivery_sessions, function (x) { return x.state === 'DIBUKA'; }), ' sesi dibuka', G],
+      [(d.urgent_queue || []).length, ' mendadak menunggu', R],
+      [cnt(d.deliveries, function (x) { return x.date === t && x.status !== 'CANCELLED' && x.status !== 'REJECTED'; }), ' pengantaran hari ini', B]];
+  }
+  if (view === 'tasks') {
+    return [[(d.tasks || []).length, ' tugas hari ini', G], [cnt(d.tasks, function (x) { return x.status === 'ASSIGNED' || x.status === 'PICKED_UP'; }), ' belum selesai', O],
+      [cnt(d.tasks, function (x) { return x.status === 'DELIVERED'; }), ' sudah diantar', B]];
+  }
+  if (view === 'users') {
+    var u = d.users || [];
+    return [[u.length, ' user', G], [cnt(u, function (x) { return x.role === 'customer'; }), ' fleet', B],
+      [cnt(u, function (x) { return x.role === 'seatruck'; }), ' seatruck', P], [cnt(u, function (x) { return !x.active; }), ' nonaktif', R]];
+  }
+  if (view === 'types') {
+    return [[(d.order_types || []).length, ' jenis order', G], [(d.order_types || []).reduce(function (a, x) { return a + (x.fields || []).length; }, 0), ' field tambahan', B]];
+  }
+  if (view === 'routes') return [[(d.routes || []).length, ' rute', G], [(d.sites || []).length, ' site', B]];
+  if (view === 'schedule') {
+    return [[(d.trips || []).length, ' jadwal mendatang', G], [cnt(d.trips, function (x) { return x.can_order; }), ' bisa diorder', B]];
+  }
+  if (view === 'myorders') {
+    return [[cnt(d.my_orders, function (x) { return x.status === 'CONFIRMED'; }), ' tiket aktif', G], [(d.my_orders || []).length, ' total order', B]];
+  }
+  if (view === 'cdelivery') {
+    var md = d.my_deliveries || {};
+    return [[(d.open_delivery_sessions || []).length, ' sesi dibuka', G],
+      [cnt(md.sent, function (x) { return DLV_LIVE.indexOf(x.status) >= 0 || x.status === 'PICKED_UP'; }), ' kiriman berjalan', B],
+      [cnt(md.incoming, function (x) { return x.status === 'ASSIGNED' || x.status === 'PICKED_UP'; }), ' menuju Anda', O]];
+  }
+  if (view === 'notifs') return [[Number(d.unread) || 0, ' belum dibaca', R], [(d.notifications || []).length, ' notifikasi', G]];
+  return [];
+}
+/** Hiasan kecil: ikon di label toolbar & tombol filter. */
+function decorate(root) {
+  $all('.toolbar label', root).forEach(function (l) {
+    if ($('.lbl-ico', l)) return;
+    var inp = $('input,select', l);
+    var ic = !inp ? '' : (inp.type === 'date' ? 'calendar' : (inp.tagName === 'SELECT' ? 'filter' : 'search'));
+    if (ic) l.insertAdjacentHTML('afterbegin', icon(ic).replace('class="ico"', 'class="ico lbl-ico"'));
+  });
+  $all('.toolbar button[type=submit]', root).forEach(function (b) {
+    if (!$('.ico', b)) b.insertAdjacentHTML('afterbegin', icon('search') + ' ');
+  });
+}
+/** Ikon kepala modal berdasarkan judul. */
+function modalIcon(title, forced) {
+  if (forced) return { icon: forced };
+  var t = String(title).toLowerCase();
+  var rules = [[/hapus/, 'trash', 1], [/batal|tolak|keluarkan|gagal/, 'alert', 1], [/tiket|order berhasil/, 'ticket'], [/password/, 'key'],
+    [/mendadak/, 'bolt'], [/pengantaran|kirim/, 'truck'], [/perjalanan|penumpang|slot/, 'ship'], [/template|jadwal|sesi/, 'calendar'],
+    [/user/, 'users'], [/rute/, 'routes'], [/site/, 'pin'], [/field|jenis/, 'types'], [/diantar|setujui|konfirmasi/, 'check'], [/edit/, 'edit']];
+  for (var i = 0; i < rules.length; i++) if (rules[i][0].test(t)) return { icon: rules[i][1], danger: !!rules[i][2] };
+  return { icon: 'plus' };
+}
+var DOW3 = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+/** Ubin kalender mini: tanggal 'yyyy-MM-dd' (+ jam opsional). */
+function dateTile(dateStr, time) {
+  var p = String(dateStr || '').slice(0, 10).split('-');
+  if (p.length < 3) return esc(dateStr || '-');
+  var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+  var past = p.join('-') < today();
+  return '<div class="dt"><div class="dt-tile' + (past ? ' past' : '') + '"><span>' + DOW3[d.getUTCDay()] + '</span><b>' + (+p[2]) + '</b><small>' + MONTHS[+p[1] - 1] + '</small></div>' +
+    (time ? '<div class="dt-time">' + esc(time) + '<small>WITA</small></div>' : '') + '</div>';
+}
+function seatBar(booked, slots) {
+  var pct = slots ? Math.min(100, Math.round(booked / slots * 100)) : 100;
+  return '<div class="seat' + (pct >= 100 ? ' full' : (pct >= 80 ? ' hi' : '')) + '"><div class="seat-top"><b>' + booked + '</b>/ ' + slots + ' kursi</div>' +
+    '<div class="seat-bar"><i style="width:' + pct + '%"></i></div></div>';
+}
+function routeAnim(label) {
+  var parts = String(label || '-').split(' → ');
+  return '<span class="route-anim"><span>' + esc(parts[0]) + '</span>' + (parts.length > 1 ? '<span class="ra-track"><i>' + icon('ship') + '</i></span><span>' +
+    esc(parts.slice(1).join(' → ')) + '</span>' : '') + '</span>';
+}
+function timeChip(dt) { return '<span class="time-chip">' + icon('clock') + esc(fmtDate(dt)) + '</span>'; }
+/** 'yyyy-MM-dd HH:mm' -> 'Sab 28/11 08:00' (ringkas untuk tabel). */
+function shortDT(s) {
+  s = String(s || '');
+  if (s.length < 10) return '-';
+  return dayShort(s.slice(0, 10)) + ' ' + s.slice(8, 10) + '/' + s.slice(5, 7) + (s.length > 10 ? ' ' + s.slice(11, 16) : '');
+}
+function modeChip(mode) {
+  return '<span class="mode-chip' + (mode === 'MAX1' ? '' : ' war') + '">' + icon(mode === 'MAX1' ? 'user' : 'bolt') + esc(LIMIT_LABEL[mode] || mode) + '</span>';
+}
+var DAY2 = { 1: 'Sn', 2: 'Sl', 3: 'Rb', 4: 'Km', 5: 'Jm', 6: 'Sb', 7: 'Mg' };
+function dayPills(days) {
+  return '<span class="day-pills">' + [1, 2, 3, 4, 5, 6, 7].map(function (d, i) {
+    return '<i class="' + (days.indexOf(d) >= 0 ? 'on' : '') + '" style="--d:' + i + '" title="' + DAYS[d] + '">' + DAY2[d] + '</i>';
+  }).join('') + '</span>';
+}
+/** Timeline mini: [[label, nilai, warna], ...] */
+function miniTimeline(points) {
+  return '<div class="mtl">' + points.map(function (pt, i) {
+    return (i ? '<div class="mtl-line"></div>' : '') + '<div class="mtl-pt" style="--c:' + pt[2] + '"><i></i><small>' + esc(pt[0]) + '</small><b>' + esc(pt[1]) + '</b></div>';
+  }).join('') + '</div>';
+}
+function cardDecor(markIcon, red) {
+  return '<span class="deco-shine"></span><span class="deco-mark">' + icon(markIcon) + '</span>' +
+    waveSvg('deco-wave' + (red ? ' red' : '')) + waveSvg('deco-wave w2' + (red ? ' red' : ''));
+}
+var ROLE_STYLE = { admin: ['key', '#b26a00'], operation: ['ship', '#3256c7'], customer: ['box', '#1b5e3b'], seatruck: ['truck', '#7c3aed'] };
+function roleChip(role) {
+  var st = ROLE_STYLE[role] || ['user', '#7a857e'];
+  return '<span class="role-chip" style="--c:' + st[1] + '">' + icon(st[0]) + esc(ROLE_LABEL[role] || role) + '</span>';
+}
+
 function setMain(html) {
   var m = $('#main');
   m.innerHTML = html;
   var first = m.firstElementChild;
-  if (PAGE_SUB[S.view] && first && first.classList.contains('section-title')) {
-    first.insertAdjacentHTML('afterend', '<p class="page-sub">' + esc(PAGE_SUB[S.view]) + '</p>');
-  }
+  if (first && first.classList.contains('section-title')) buildHero(m, first);
   fillIcons(m);
+  decorate(m);
   if (S.quiet) {
     // render ulang di belakang layar: tanpa animasi, angka langsung final
     $all('[data-count]', m).forEach(function (el) { el.textContent = Number(el.getAttribute('data-count')) || 0; });
@@ -624,16 +786,18 @@ function refreshBadge() {
 function viewUsers() {
   cached('users').then(function (users) {
     var m = setMain(
-      '<div class="section-title"><h2>Kelola User</h2><button class="btn primary" id="addUser">+ Tambah User</button></div>' +
-      '<div class="card table-wrap"><table><thead><tr><th>Username</th><th>Nama / Fleet</th><th>Role</th><th>Status</th><th>Dibuat</th><th></th></tr></thead><tbody>' +
+      '<div class="section-title"><h2>Kelola User</h2><button class="btn primary" id="addUser">' + icon('plus') + ' Tambah User</button></div>' +
+      '<div class="card table-wrap"><table><thead><tr><th>Nama / Fleet</th><th>Role</th><th>Status</th><th>Dibuat</th><th></th></tr></thead><tbody>' +
       (users.length ? users.map(function (u) {
-        return '<tr class="' + (u.active ? '' : 'dim') + '"><td>' + esc(u.username) + '</td><td>' + esc(u.display_name) + '</td><td>' +
-          esc(ROLE_LABEL[u.role]) + '</td><td>' + pill(u.active ? 'on' : 'off', u.active ? 'Aktif' : 'Nonaktif') +
-          (u.must_change_password ? ' <span class="muted">(belum ganti pw)</span>' : '') + '</td><td>' + esc(u.created_at) +
-          '</td><td class="actions"><button class="btn small" data-edit="' + esc(u.id) + '">Edit</button>' +
-          '<button class="btn small" data-reset="' + esc(u.id) + '">Reset Password</button>' +
-          (u.id !== S.user.id ? '<button class="btn small danger" data-deluser="' + esc(u.id) + '">Hapus</button>' : '') + '</td></tr>';
-      }).join('') : '<tr><td colspan="6" class="empty">Belum ada user.</td></tr>') +
+        return '<tr class="' + (u.active ? '' : 'dim') + '"><td><div class="u-cell">' + avatar(u.display_name) + '<div><b>' + esc(u.display_name) + '</b>' +
+          (u.id === S.user.id ? ' <span class="warn-chip" style="background:var(--g100);color:var(--g700)">Anda</span>' : '') +
+          '<small>@' + esc(u.username) + '</small></div></div></td><td>' + roleChip(u.role) + '</td><td><span class="live-dot' + (u.active ? '' : ' off') + '"><i></i>' +
+          (u.active ? 'Aktif' : 'Nonaktif') + '</span>' + (u.must_change_password ? '<span class="warn-chip">belum ganti pw</span>' : '') + '</td><td>' +
+          dateTile(u.created_at, String(u.created_at || '').slice(11, 16)) +
+          '</td><td class="actions"><button class="btn small" data-edit="' + esc(u.id) + '">' + icon('edit') + ' Edit</button>' +
+          '<button class="btn small" data-reset="' + esc(u.id) + '">' + icon('key') + ' Reset Password</button>' +
+          (u.id !== S.user.id ? '<button class="btn small danger" data-deluser="' + esc(u.id) + '">' + icon('trash') + ' Hapus</button>' : '') + '</td></tr>';
+      }).join('') : '<tr><td colspan="5">' + emptyBox('users', 'Belum ada user.') + '</td></tr>') +
       '</tbody></table></div>');
     $('#addUser', m).onclick = function () { userForm(null); };
     $all('[data-deluser]', m).forEach(function (b) {
@@ -687,19 +851,25 @@ function resetPwForm(u) {
 function viewTypes() {
   cached('order_types').then(function (types) {
     var m = setMain(
-      '<div class="section-title"><h2>Jenis Order & Field Dinamis</h2><button class="btn primary" id="addType">+ Tambah Jenis</button></div>' +
-      (types.length ? types.map(function (t) {
-        return '<div class="card"><div class="section-title"><h3>' + esc(t.name) + ' ' + pill(t.active ? 'on' : 'off', t.active ? 'Aktif' : 'Nonaktif') +
-          '</h3><div><button class="btn small" data-etype="' + esc(t.id) + '">Edit Jenis</button> <button class="btn small primary" data-afield="' + esc(t.id) + '">+ Field</button></div></div>' +
-          '<p class="muted">Setiap order selalu memiliki isian "Nama penumpang/barang". Field berikut adalah tambahan untuk jenis ini.</p>' +
-          '<div class="table-wrap"><table><thead><tr><th>Urutan</th><th>Label</th><th>Tipe</th><th>Opsi</th><th>Wajib</th><th></th></tr></thead><tbody>' +
-          (t.fields.length ? t.fields.map(function (f) {
-            return '<tr><td>' + f.sort + '</td><td>' + esc(f.label) + '</td><td>' + esc(FIELD_TYPE_LABEL[f.type]) + '</td><td>' + esc(f.options.join(', ')) +
-              '</td><td>' + (f.required ? 'Ya' : 'Tidak') + '</td><td class="actions"><button class="btn small" data-efield="' + esc(f.id) + '" data-tid="' + esc(t.id) +
-              '">Edit</button><button class="btn small danger" data-dfield="' + esc(f.id) + '">Hapus</button></td></tr>';
-          }).join('') : '<tr><td colspan="6" class="empty">Belum ada field tambahan.</td></tr>') +
-          '</tbody></table></div></div>';
-      }).join('') : '<div class="card empty">Belum ada jenis order.</div>'));
+      '<div class="section-title"><h2>Jenis Order & Field Dinamis</h2><button class="btn primary" id="addType">' + icon('plus') + ' Tambah Jenis</button></div>' +
+      '<p class="muted" style="margin:0 0 14px">Setiap order selalu memiliki isian "Nama penumpang/barang". Field di bawah adalah isian tambahan per jenis.</p>' +
+      (types.length ? types.map(function (t, i) {
+        var nm = t.name.toLowerCase();
+        var ic = nm.indexOf('orang') >= 0 ? 'user' : (nm.indexOf('material') >= 0 ? 'box' : 'package');
+        return '<div class="card type-card deco-card" style="--c:' + LIST_COLORS[i % LIST_COLORS.length] + '">' + '<span class="deco-mark">' + icon(ic) + '</span>' +
+          '<div class="type-head"><span class="type-ico">' + icon(ic) + '</span><div><h3>' + esc(t.name) + '</h3><div class="th-meta">' + t.fields.length +
+          ' field tambahan · ' + '<span class="live-dot' + (t.active ? '' : ' off') + '"><i></i>' + (t.active ? 'Aktif' : 'Nonaktif') + '</span></div></div>' +
+          '<div class="th-actions"><button class="btn small" data-etype="' + esc(t.id) + '">' + icon('edit') + ' Edit Jenis</button>' +
+          '<button class="btn small primary" data-afield="' + esc(t.id) + '">' + icon('plus') + ' Field</button></div></div>' +
+          '<div class="field-chips">' + (t.fields.length ? t.fields.map(function (f) {
+            var fi = { text: 'type', number: 'hash', select: 'list', date: 'calendar' }[f.type] || 'type';
+            return '<div class="fchip"><span class="f-ord">#' + f.sort + '</span><span class="f-ico">' + icon(fi) + '</span><div><b>' + esc(f.label) +
+              (f.required ? '<span class="req" title="Wajib">*</span>' : '') + '</b><small>' + esc(FIELD_TYPE_LABEL[f.type]) +
+              (f.type === 'select' ? ' · ' + f.options.length + ' opsi' : '') + '</small></div>' +
+              '<button class="icon-act" title="Edit" data-efield="' + esc(f.id) + '" data-tid="' + esc(t.id) + '">' + icon('edit') + '</button>' +
+              '<button class="icon-act del" title="Hapus" data-dfield="' + esc(f.id) + '">' + icon('trash') + '</button></div>';
+          }).join('') : '<div class="fchip-empty">Belum ada field tambahan.</div>') + '</div></div>';
+      }).join('') : '<div class="card">' + emptyBox('types', 'Belum ada jenis order.') + '</div>'));
     var byId = {}; types.forEach(function (t) { byId[t.id] = t; });
     $('#addType', m).onclick = function () { typeForm(null); };
     $all('[data-etype]', m).forEach(function (b) { b.onclick = function () { typeForm(byId[b.dataset.etype]); }; });
@@ -759,23 +929,25 @@ function viewRoutes() {
   Promise.all([cached('routes'), cached('sites')]).then(function (r) {
     var routes = r[0], sites = r[1];
     var m = setMain(
-      '<div class="section-title"><h2>Rute & Site</h2><div><button class="btn" id="addSite">+ Tambah Site</button> <button class="btn primary" id="addRoute">+ Tambah Rute</button></div></div>' +
+      '<div class="section-title"><h2>Rute & Site</h2><div><button class="btn" id="addSite">' + icon('pin') + ' Tambah Site</button> ' +
+      '<button class="btn primary" id="addRoute">' + icon('plus') + ' Tambah Rute</button></div></div>' +
       '<div class="grid-2col">' +
-      '<div class="card table-wrap"><div class="section-title"><h3>' + icon('routes') + ' Rute Penyeberangan</h3></div>' +
-      '<table><thead><tr><th>Asal</th><th>Tujuan</th><th>Status</th><th></th></tr></thead><tbody>' +
+      '<div class="card table-wrap"><div class="section-title deco-head"><h3>' + icon('ship') + ' Rute Penyeberangan</h3></div>' +
+      '<table><thead><tr><th>Rute</th><th>Status</th><th></th></tr></thead><tbody>' +
       (routes.length ? routes.map(function (r) {
-        return '<tr class="' + (r.active ? '' : 'dim') + '"><td>' + esc(r.origin) + '</td><td>' + esc(r.destination) + '</td><td>' +
-          pill(r.active ? 'on' : 'off', r.active ? 'Aktif' : 'Nonaktif') + '</td><td class="actions"><button class="btn small" data-edit="' + esc(r.id) + '">Edit</button>' +
-          '<button class="btn small danger" data-droute="' + esc(r.id) + '">Hapus</button></td></tr>';
-      }).join('') : '<tr><td colspan="4" class="empty">Belum ada rute.</td></tr>') + '</tbody></table></div>' +
-      '<div class="card table-wrap"><div class="section-title"><h3>' + icon('pin') + ' Site Pengantaran</h3></div>' +
-      '<p class="muted" style="margin-top:0">Lokasi tempat seatruck mengantar barang antar fleet (mis. Taboneo).</p>' +
+        return '<tr class="' + (r.active ? '' : 'dim') + '"><td>' + routeAnim(routeLabel(r)) + '</td><td><span class="live-dot' + (r.active ? '' : ' off') + '"><i></i>' +
+          (r.active ? 'Aktif' : 'Nonaktif') + '</span></td><td class="actions"><button class="btn small" data-edit="' + esc(r.id) + '">' + icon('edit') + ' Edit</button>' +
+          '<button class="btn small danger" data-droute="' + esc(r.id) + '">' + icon('trash') + ' Hapus</button></td></tr>';
+      }).join('') : '<tr><td colspan="3">' + emptyBox('ship', 'Belum ada rute.') + '</td></tr>') + '</tbody></table></div>' +
+      '<div class="card table-wrap"><div class="section-title deco-head"><h3>' + icon('pin') + ' Site Pengantaran</h3></div>' +
+      '<p class="muted" style="margin:0 0 6px 10px">Lokasi tempat seatruck mengantar barang/orang antar fleet (mis. Taboneo).</p>' +
       '<table><thead><tr><th>Nama site</th><th>Status</th><th></th></tr></thead><tbody>' +
       (sites.length ? sites.map(function (s) {
-        return '<tr class="' + (s.active ? '' : 'dim') + '"><td><b>' + esc(s.name) + '</b></td><td>' + pill(s.active ? 'on' : 'off', s.active ? 'Aktif' : 'Nonaktif') +
-          '</td><td class="actions"><button class="btn small" data-esite="' + esc(s.id) + '">Edit</button>' +
-          '<button class="btn small danger" data-dsite="' + esc(s.id) + '">Hapus</button></td></tr>';
-      }).join('') : '<tr><td colspan="3" class="empty">Belum ada site.</td></tr>') + '</tbody></table></div></div>');
+        return '<tr class="' + (s.active ? '' : 'dim') + '"><td><span class="pin-bounce">' + icon('pin') + '</span><b>' + esc(s.name) + '</b></td><td><span class="live-dot' +
+          (s.active ? '' : ' off') + '"><i></i>' + (s.active ? 'Aktif' : 'Nonaktif') + '</span>' +
+          '</td><td class="actions"><button class="btn small" data-esite="' + esc(s.id) + '">' + icon('edit') + ' Edit</button>' +
+          '<button class="btn small danger" data-dsite="' + esc(s.id) + '">' + icon('trash') + ' Hapus</button></td></tr>';
+      }).join('') : '<tr><td colspan="3">' + emptyBox('pin', 'Belum ada site.') + '</td></tr>') + '</tbody></table></div></div>');
     $('#addRoute', m).onclick = function () { routeForm(null); };
     $('#addSite', m).onclick = function () { siteForm(null); };
     $all('[data-edit]', m).forEach(function (b) {
@@ -858,18 +1030,22 @@ function viewTemplates() {
   Promise.all([cached('templates'), loadMasters()]).then(function (r) {
     var list = r[0];
     var m = setMain(
-      '<div class="section-title"><h2>Jadwal Rutin (Template)</h2><div>' +
-      '<button class="btn" id="genNow">Generate Perjalanan Sekarang</button> <button class="btn primary" id="addTpl">+ Tambah Template</button></div></div>' +
-      '<p class="muted">Perjalanan dibuat otomatis setiap hari (±00:30 WITA) dari template aktif sesuai jumlah hari ke depan yang diatur.</p>' +
-      '<div class="card table-wrap"><table><thead><tr><th>Nama</th><th>Jenis</th><th>Rute</th><th>Hari</th><th>Berangkat</th><th>Slot</th><th>Buka</th><th>Expire</th><th>Mode</th><th>Generate</th><th>Status</th><th></th></tr></thead><tbody>' +
+      '<div class="section-title"><h2>Jadwal Rutin</h2><div>' +
+      '<button class="btn" id="genNow">' + icon('refresh') + ' Generate Perjalanan Sekarang</button> <button class="btn primary" id="addTpl">' + icon('plus') + ' Tambah Template</button></div></div>' +
+      '<p class="muted" style="margin:0 0 14px">' + icon('clock').replace('class="ico"', 'class="ico lbl-ico"') +
+      ' Perjalanan dibuat otomatis setiap hari (±00:30 WITA) dari template aktif sesuai jumlah hari ke depan yang diatur.</p>' +
+      '<div class="card table-wrap"><table><thead><tr><th>Template</th><th>Rute</th><th>Hari</th><th>Alur order</th><th>Status / Mode</th><th></th></tr></thead><tbody>' +
       (list.length ? list.map(function (t) {
-        return '<tr class="' + (t.active ? '' : 'dim') + '"><td>' + esc(t.name) + '</td><td>' + esc(t.type_label) + '</td><td>' + esc(t.route_label) + '</td><td>' +
-          esc(t.days_of_week.map(function (d) { return DAYS[d]; }).join(', ')) + '</td><td>' + esc(t.depart_time) + '</td><td>' + t.slots + '</td><td>H-' +
-          t.open_offset_days + ' ' + esc(t.open_time) + '</td><td>H-' + t.close_offset_days + ' ' + esc(t.close_time) + '</td><td>' + esc(LIMIT_LABEL[t.limit_mode]) +
-          (t.limit_mode === 'MAX1_THEN_WAR' ? '<br><span class="muted">war H-' + t.war_offset_days + ' ' + esc(t.war_time) + '</span>' : '') + '</td><td>' +
-          t.generate_days_ahead + ' hari</td><td>' + pill(t.active ? 'on' : 'off', t.active ? 'Aktif' : 'Nonaktif') +
-          '</td><td class="actions"><button class="btn small" data-edit="' + esc(t.id) + '">Edit</button><button class="btn small danger" data-del="' + esc(t.id) + '">Hapus</button></td></tr>';
-      }).join('') : '<tr><td colspan="12" class="empty">Belum ada template.</td></tr>') + '</tbody></table></div>');
+        var pts = [['Buka', 'H-' + t.open_offset_days + ' ' + t.open_time, '#2f8f5b']];
+        if (t.limit_mode === 'MAX1_THEN_WAR') pts.push(['War', 'H-' + t.war_offset_days + ' ' + t.war_time, '#7c3aed']);
+        pts.push(['Expire', 'H-' + t.close_offset_days + ' ' + t.close_time, '#c27c0e'], ['Berangkat', t.depart_time, '#0f3d2a']);
+        return '<tr class="' + (t.active ? '' : 'dim') + '"><td style="min-width:170px"><b>' + esc(t.name) + '</b><div class="stack row"><span class="seat-badge">' + icon('seat') + t.slots + '</span>' +
+          '<span class="muted" style="font-size:12px">' + esc(t.type_label) + ' · ' + t.generate_days_ahead + ' hari</span></div></td><td>' + routeAnim(t.route_label) + '</td><td>' + dayPills(t.days_of_week) + '</td><td>' +
+          miniTimeline(pts) + '</td><td><div class="stack"><span class="live-dot' +
+          (t.active ? '' : ' off') + '"><i></i>' + (t.active ? 'Aktif' : 'Nonaktif') + '</span>' + modeChip(t.limit_mode) + '</div>' +
+          '</td><td class="actions"><button class="btn small icon-only" title="Edit template" data-edit="' + esc(t.id) + '">' + icon('edit') + '</button><button class="btn small danger icon-only" title="Hapus template" data-del="' + esc(t.id) + '">' +
+          icon('trash') + '</button></td></tr>';
+      }).join('') : '<tr><td colspan="6">' + emptyBox('calendar', 'Belum ada template.') + '</td></tr>') + '</tbody></table></div>');
     $('#addTpl', m).onclick = function () { templateForm(null); };
     $('#genNow', m).onclick = function () {
       call('generateTrips', {}).then(function (n) { toast(n + ' perjalanan baru dibuat.'); });
@@ -935,7 +1111,7 @@ function viewTrips() {
   if (!tripFilter) tripFilter = { from: today(), to: addDays(today(), 7), order_type_id: '' };
   loadMasters().then(function () {
     var m = setMain(
-      '<div class="section-title"><h2>Perjalanan</h2><button class="btn primary" id="addTrip">+ Perjalanan Manual</button></div>' +
+      '<div class="section-title"><h2>Perjalanan</h2><button class="btn primary" id="addTrip">' + icon('plus') + ' Perjalanan Manual</button></div>' +
       '<form class="toolbar" id="tfForm"><label>Dari<input type="date" name="from" value="' + tripFilter.from + '"></label>' +
       '<label>Sampai<input type="date" name="to" value="' + tripFilter.to + '"></label>' +
       '<label>Jenis<select name="order_type_id">' + optionList(S.orderTypes, 'id', function (x) { return x.name; }, tripFilter.order_type_id, 'Semua') + '</select></label>' +
@@ -969,16 +1145,18 @@ function loadTripList() {
   source.then(function (trips) {
     var el = $('#tripList');
     if (!el) return;
-    el.innerHTML = '<div class="card table-wrap"><table><thead><tr><th>Berangkat</th><th>Jenis</th><th>Rute</th><th>Terisi</th><th>Buka</th><th>Expire</th><th>Mode</th><th>Status</th><th></th></tr></thead><tbody>' +
+    el.innerHTML = '<div class="card table-wrap"><table><thead><tr><th>Berangkat</th><th>Rute / Jenis</th><th>Terisi</th><th>Masa order</th><th>Status / Mode</th><th></th></tr></thead><tbody>' +
       (trips.length ? trips.map(function (t) {
         var cancelled = t.status === 'CANCELLED';
-        return '<tr class="' + (cancelled ? 'dim' : '') + '"><td><b>' + esc(fmtDate(t.depart_at)) + '</b>' + (t.template_id ? '' : '<br><span class="muted">manual</span>') +
-          '</td><td>' + esc(t.type_label) + '</td><td>' + esc(t.route_label) + '</td><td>' + t.booked + ' / ' + t.slots + '</td><td>' + esc(fmtDate(t.open_at)) +
-          '</td><td>' + esc(fmtDate(t.close_at)) + '</td><td>' + esc(LIMIT_LABEL[t.limit_mode]) + (t.war_at ? '<br><span class="muted">war ' + esc(fmtDate(t.war_at)) + '</span>' : '') +
-          '</td><td>' + pill(t.state, STATE_LABEL[t.state]) + '</td><td class="actions"><button class="btn small primary" data-detail="' + esc(t.id) + '">Detail</button>' +
-          (cancelled ? '' : '<button class="btn small" data-edit="' + esc(t.id) + '">Edit</button><button class="btn small" data-slot="' + esc(t.id) +
-            '">+ Slot</button><button class="btn small danger" data-cancel="' + esc(t.id) + '">Batalkan</button>') + '</td></tr>';
-      }).join('') : '<tr><td colspan="9" class="empty">Tidak ada perjalanan pada rentang ini.</td></tr>') + '</tbody></table></div>';
+        return '<tr class="' + (cancelled ? 'dim' : '') + '"><td>' + dateTile(t.date, t.depart_time) + (t.template_id ? '' : '<span class="warn-chip" style="margin:4px 0 0">manual</span>') +
+          '</td><td>' + routeAnim(t.route_label) + '<br><span class="muted" style="font-size:12px">' + esc(t.type_label) + '</span></td><td>' + seatBar(t.booked, t.slots) + '</td><td>' +
+          miniTimeline([['Buka', shortDT(t.open_at), '#2f8f5b'], ['Expire', shortDT(t.close_at), '#c27c0e']]) +
+          '</td><td><div class="stack">' + pill(t.state, STATE_LABEL[t.state]) + modeChip(t.limit_mode) + (t.war_at ? '<span class="muted" style="font-size:11px">war ' + esc(shortDT(t.war_at)) + '</span>' : '') +
+          '</div></td><td class="actions"><button class="btn small primary" data-detail="' + esc(t.id) + '">' + icon('list') + ' Detail</button>' +
+          (cancelled ? '' : '<button class="btn small icon-only" title="Edit perjalanan" data-edit="' + esc(t.id) + '">' + icon('edit') + '</button><button class="btn small icon-only" title="Tambah slot" data-slot="' + esc(t.id) +
+            '">' + icon('seat') + '</button><button class="btn small danger icon-only" title="Batalkan perjalanan" data-cancel="' + esc(t.id) + '">' + icon('x') + '</button>') + '</td></tr>';
+      }).join('') : '<tr><td colspan="6">' + emptyBox('ship', 'Tidak ada perjalanan pada rentang ini.') + '</td></tr>') + '</tbody></table></div>';
+    decorate(el);
     if (!S.quiet) animateIn(el);
     var byId = {}; trips.forEach(function (t) { byId[t.id] = t; });
     $all('[data-detail]', el).forEach(function (b) { b.onclick = function () { tripDetailModal(b.dataset.detail); }; });
@@ -1168,10 +1346,12 @@ function loadSchedule() {
         if (t.state === 'BUKA' && t.my_count >= 1) reason = t.limit_mode === 'MAX1_THEN_WAR' ? 'Sudah order. Tambahan saat war ' + fmtDate(t.war_at) : 'Batas 1 order tercapai';
         else reason = STATE_LABEL[t.state];
       }
-      return '<div class="trip-card s-' + esc(t.state) + '"><div class="t-head"><div class="t-time">' + esc(t.depart_time) + '</div>' + pill(t.state, STATE_LABEL[t.state]) + '</div>' +
-        '<div><b>' + esc(fmtDate(t.date)) + '</b></div><div>' + esc(t.route_label) + '</div><div class="t-meta">' + esc(t.type_label) + ' · ' + esc(LIMIT_LABEL[t.limit_mode]) +
-        (t.limit_mode === 'MAX1_THEN_WAR' ? ' (war ' + esc(fmtDate(t.war_at)) + ')' : '') + '</div>' +
-        '<div class="slotbar"><div style="width:' + pct + '%"></div></div><div class="t-meta">Sisa slot <b>' + t.remaining + '</b> dari ' + t.slots +
+      return '<div class="trip-card deco-card s-' + esc(t.state) + '">' + cardDecor('ship') +
+        '<div class="card-top">' + dateTile(t.date) + '<div class="ct-main"><div class="ct-title">' + esc(t.depart_time) + ' <small class="muted" style="font-size:12px">WITA</small></div>' +
+        '<div class="ct-sub">' + esc(t.type_label) + '</div></div>' + pill(t.state, STATE_LABEL[t.state]) + '</div>' +
+        '<div>' + routeAnim(t.route_label) + '</div><div>' + modeChip(t.limit_mode) +
+        (t.limit_mode === 'MAX1_THEN_WAR' ? ' <span class="t-meta">war ' + esc(fmtDate(t.war_at)) + '</span>' : '') + '</div>' +
+        seatBar(t.booked, t.slots) + '<div class="t-meta">Sisa slot <b>' + t.remaining + '</b> dari ' + t.slots +
         (t.my_count ? ' · Order Anda: <b>' + t.my_count + '</b>' : '') + '</div>' +
         (info ? '<div class="t-meta">' + esc(info) + '</div>' : '') + (t.note ? '<div class="t-meta">' + esc(t.note) + '</div>' : '') +
         '<button class="btn ' + (t.can_order ? 'primary' : '') + '" data-order="' + esc(t.id) + '"' + (t.can_order ? '' : ' disabled') + '>' +
@@ -1204,16 +1384,20 @@ function openOrderForTrip(t, after) {
 function viewMyOrders() {
   cached('my_orders').then(function (orders) {
     var m = setMain(
-      '<div class="section-title"><h2>Order Saya</h2></div>' +
-      '<div class="card table-wrap"><table><thead><tr><th>Berangkat</th><th>Rute / Jenis</th><th>Nama</th><th>Detail</th><th>Status</th><th>Dibuat</th><th></th></tr></thead><tbody>' +
-      (orders.length ? orders.map(function (o) {
-        return '<tr class="' + (o.status === 'CONFIRMED' ? '' : 'dim') + '"><td><b>' + esc(fmtDate(o.depart_at)) + '</b></td><td>' + esc(o.route_label) + '<br><span class="muted">' +
-          esc(o.type_label) + '</span></td><td>' + esc(o.item_name) + '</td><td>' + extraText(o.extra) + '</td><td>' +
-          pill(o.status, ORDER_LABEL[o.status]) + (o.cancel_reason ? '<br><span class="muted">Alasan: ' + esc(o.cancel_reason) + '</span>' : '') + '</td><td>' +
-          esc(o.created_at) + '</td><td class="actions">' +
-          (o.status === 'CONFIRMED' ? '<button class="btn small primary" data-ticket="' + esc(o.id) + '">' + icon('ticket') + ' Tiket</button>' : '') +
-          (o.can_cancel ? '<button class="btn small danger" data-cancel="' + esc(o.id) + '">Batalkan</button>' : '') + '</td></tr>';
-      }).join('') : '<tr><td colspan="7" class="empty">Belum ada order.</td></tr>') + '</tbody></table></div>');
+      '<div class="section-title"><h2>Order Saya</h2><button class="btn primary" id="goSched">' + icon('plus') + ' Buat Order</button></div>' +
+      (orders.length ? '<div class="ticket-list">' + orders.map(function (o) {
+        var ex = extraText(o.extra);
+        return '<div class="ticket-row' + (o.status === 'CONFIRMED' ? '' : ' dim') + '"><span class="tr-cut"></span>' +
+          dateTile(o.depart_at, String(o.depart_at || '').slice(11, 16)) +
+          '<div class="tr-main">' + routeAnim(o.route_label) + '<div class="tr-item">' + esc(o.item_name) + '</div>' +
+          '<div class="tr-meta">' + esc(o.type_label) + ' · kode <b>' + esc(o.id) + '</b> · dibuat ' + esc(String(o.created_at).slice(0, 16)) + '</div>' +
+          (ex ? '<div class="tr-meta">' + ex + '</div>' : '') +
+          (o.cancel_reason ? '<div class="tr-meta" style="color:var(--danger)">Alasan: ' + esc(o.cancel_reason) + '</div>' : '') + '</div>' +
+          '<div class="tr-side">' + pill(o.status, ORDER_LABEL[o.status]) + '<div class="actions">' +
+          (o.status === 'CONFIRMED' ? '<button class="btn small primary shine" data-ticket="' + esc(o.id) + '">' + icon('ticket') + ' Tiket</button>' : '') +
+          (o.can_cancel ? '<button class="btn small danger" data-cancel="' + esc(o.id) + '">' + icon('x') + ' Batalkan</button>' : '') + '</div></div></div>';
+      }).join('') + '</div>' : '<div class="card">' + emptyBox('ticket', 'Belum ada order. Pilih jadwal lalu buat order pertama Anda.') + '</div>'));
+    $('#goSched', m).onclick = function () { go('schedule'); };
     $all('[data-cancel]', m).forEach(function (b) {
       b.onclick = function () {
         if (!confirm('Batalkan order ini? Slot akan dilepas untuk customer lain.')) return;
@@ -1481,14 +1665,32 @@ function ticketModal(o, fresh) {
 }
 
 /* ====================== CUSTOMER: NOTIFIKASI ====================== */
+/** Ikon & warna notifikasi berdasarkan judul. */
+function notifIcon(title) {
+  var t = String(title).toLowerCase();
+  if (/batal|tolak|gagal|keluar/.test(t)) return ['alert', '#e5484d'];
+  if (/mendadak/.test(t)) return ['bolt', '#c27c0e'];
+  if (/diantar|disetujui|dijemput|diambil|selesai/.test(t)) return ['check', '#2f8f5b'];
+  if (/tugas|pengantaran|daftar/.test(t)) return ['truck', '#3256c7'];
+  return ['bell', '#1b5e3b'];
+}
+
 function viewNotifs() {
   cached('notifications').then(function (list) {
     var hasUnread = list.some(function (n) { return !n.read; });
-    setMain('<div class="section-title"><h2>Notifikasi</h2></div><div class="card" style="padding:0">' +
-      (list.length ? list.map(function (n) {
-        return '<div class="notif' + (n.read ? '' : ' unread') + '"><span class="n-ico" data-icon="bell"></span><div><div class="n-title">' + esc(n.title) + '</div><div>' + esc(n.message) +
-          '</div><div class="n-time">' + esc(n.created_at) + ' WITA</div></div></div>';
-      }).join('') : '<div class="empty"><div class="empty-ill">' + icon('inbox') + '</div>Belum ada notifikasi.</div>') + '</div>');
+    var t0 = today(), y0 = addDays(t0, -1), groups = [['Hari ini', []], ['Kemarin', []], ['Sebelumnya', []]];
+    list.forEach(function (n) {
+      var d = String(n.created_at).slice(0, 10);
+      groups[d === t0 ? 0 : (d === y0 ? 1 : 2)][1].push(n);
+    });
+    setMain('<div class="section-title"><h2>Notifikasi</h2></div>' +
+      (list.length ? groups.filter(function (g) { return g[1].length; }).map(function (g) {
+        return '<div class="tl-group"><div class="tl-label">' + icon('clock') + ' ' + g[0] + '</div><div class="tl">' + g[1].map(function (n) {
+          var ni = notifIcon(n.title);
+          return '<div class="tl-item' + (n.read ? '' : ' unread') + '"><span class="tl-dot" style="--c:' + ni[1] + '">' + icon(ni[0]) + '</span>' +
+            '<div class="n-title">' + esc(n.title) + '</div><div>' + esc(n.message) + '</div><div class="n-time">' + esc(String(n.created_at).slice(0, 16)) + ' WITA</div></div>';
+        }).join('') + '</div></div>';
+      }).join('') : '<div class="card">' + emptyBox('inbox', 'Belum ada notifikasi.') + '</div>'));
     // Tandai dibaca di server; bundle respons memperbarui badge (tampilan sekarang tetap menyorot yang baru).
     if (hasUnread) call('markRead', {}, { silent: true }).catch(function () {});
   });
@@ -1508,8 +1710,12 @@ function viewDashboard() {
 }
 
 function dashHead(sub, actions) {
-  return '<div class="dash-head"><div><h1>Dashboard</h1><p>Halo, <b>' + esc(S.user.display_name) + '</b>. ' + esc(sub) + '</p></div>' +
-    '<div class="dh-actions">' + actions + '</div></div>';
+  var g = greeting();
+  return '<div class="page-hero dash-hero">' + heroDecor('dashboard') +
+    '<div class="dash-head"><div><div class="hello-chip">' + icon(g.icon) + g.text + '</div>' +
+    '<h1><span class="ph-icon" data-phase="4500">' + icon('dashboard') + '</span>Dashboard</h1>' +
+    '<p>Halo, <b>' + esc(S.user.display_name) + '</b>. ' + esc(sub) + '</p></div>' +
+    '<div class="dh-actions">' + actions + '</div></div></div>';
 }
 
 function kpiCard(o) {
@@ -1571,7 +1777,7 @@ function personRow(o) {
     '<div class="person-body"><div class="person-name">' + esc(o.title) + '</div><div class="person-sub">' + o.subHtml + '</div></div>' + (o.right || '') + '</div>';
 }
 
-function emptyBox(ic, text) { return '<div class="empty"><div class="empty-ill">' + icon(ic) + '</div>' + esc(text) + '</div>'; }
+function emptyBox(ic, text) { return '<div class="empty"><div class="empty-ill">' + icon(ic || 'ship') + '</div>' + esc(text) + '</div>'; }
 
 /** Kotak hitung mundur (hari/jam/menit/detik) yang diperbarui setiap detik. */
 function countdownBoxes(id) {
@@ -1933,6 +2139,12 @@ function tickUntil() {
     el.textContent = (el.getAttribute('data-prefix') || '') + fmtLeft(ms);
     el.classList.toggle('soon', ms > 0 && ms < 3600000);
     el.classList.toggle('over', ms <= 0);
+    var ring = el.closest('.cd-ring');
+    if (ring) {
+      var span = Number(ring.getAttribute('data-span')) || 86400000;
+      ring.style.setProperty('--p', Math.max(0, Math.min(1, ms / span)).toFixed(3));
+      ring.classList.toggle('soon', ms > 0 && ms < 3600000);
+    }
   });
 }
 
@@ -2076,6 +2288,7 @@ function renderDlvTab() {
   else if (dlvTab === 'schedules') renderDlvSchedules(el);
   else renderSessions(el);
   fillIcons(el);
+  decorate(el);
   if (!S.quiet) animateIn(el);
 }
 
@@ -2113,14 +2326,16 @@ function loadSessionList() {
 
 function sessCard(s) {
   var c = s.counts, pct = c.total ? Math.round(c.delivered / c.total * 100) : 0;
-  return '<div class="trip-card sess-card s-' + esc(s.state) + '" data-sess="' + esc(s.id) + '"><div class="t-head"><div class="t-time">' + esc(s.site_label) + '</div>' + sessPill(s.state) + '</div>' +
-    '<div><b>' + esc(fmtDate(s.date)) + '</b>' + (s.schedule_id ? ' <span class="muted">· rutin</span>' : ' <span class="muted">· manual</span>') + '</div>' +
-    '<div class="t-meta">Batas pengajuan ' + esc(fmtDate(s.cutoff_at)) + (s.state === 'DIBUKA' ? ' <span class="cd-chip" data-until="' + parseWita(s.cutoff_at) + '" data-prefix="tutup "></span>' : '') + '</div>' +
+  return '<div class="trip-card sess-card deco-card s-' + esc(s.state) + '" data-sess="' + esc(s.id) + '">' + cardDecor('pin') +
+    '<div class="card-top">' + dateTile(s.date) + '<div class="ct-main"><div class="ct-title">' + esc(s.site_label) + '</div><div class="ct-sub">' +
+    (s.schedule_id ? 'Sesi rutin' : 'Sesi manual') + '</div></div>' + sessPill(s.state) + '</div>' +
+    '<div class="t-meta">Batas pengajuan ' + esc(fmtDate(s.cutoff_at)) + '</div>' +
+    (s.state === 'DIBUKA' ? '<div><span class="cd-ring"><span class="ring"></span><span class="cd-chip" data-until="' + parseWita(s.cutoff_at) + '" data-prefix="tutup "></span></span></div>' : '') +
     '<div class="slotbar"><div style="width:' + pct + '%"></div></div>' +
-    '<div class="sess-stats"><span><b>' + c.total + '</b> total</span>' + (c.requested ? '<span class="st-req"><b>' + c.requested + '</b> belum terbit</span>' : '') +
-    (c.pending ? '<span class="st-fail"><b>' + c.pending + '</b> mendadak</span>' : '') +
-    '<span><b>' + (c.assigned + c.picked) + '</b> berjalan</span><span class="st-done"><b>' + c.delivered + '</b> diantar</span>' +
-    (c.failed ? '<span class="st-fail"><b>' + c.failed + '</b> gagal</span>' : '') + '</div>' +
+    '<div class="sess-stats"><span>' + icon('package') + '<b>' + c.total + '</b> total</span>' + (c.requested ? '<span class="st-req">' + icon('send') + '<b>' + c.requested + '</b> belum terbit</span>' : '') +
+    (c.pending ? '<span class="st-fail">' + icon('bolt') + '<b>' + c.pending + '</b> mendadak</span>' : '') +
+    '<span>' + icon('truck') + '<b>' + (c.assigned + c.picked) + '</b> berjalan</span><span class="st-done">' + icon('check') + '<b>' + c.delivered + '</b> diantar</span>' +
+    (c.failed ? '<span class="st-fail">' + icon('alert') + '<b>' + c.failed + '</b> gagal</span>' : '') + '</div>' +
     '<div class="t-meta sess-truck">' + icon('truck') + esc(s.seatruck_label || 'Seatruck belum dipilih') + '</div></div>';
 }
 
@@ -2399,14 +2614,15 @@ function viewCustomerDelivery() {
     '<div class="section-title"><h2>Pengantaran di Site</h2><div><button class="btn danger" id="cdUrgent">' + icon('bolt') + ' Kirim Mendadak</button></div></div>' +
     '<div class="sess-strip">' +
     sessions.map(function (s) {
-      return '<div class="trip-card sess-open s-DIBUKA"><div class="t-head"><div class="t-time">' + esc(s.site_label) + '</div>' + sessPill('DIBUKA') + '</div>' +
-        '<div><b>' + esc(fmtDate(s.date)) + '</b></div>' +
+      return '<div class="trip-card sess-open deco-card s-DIBUKA">' + cardDecor('pin') +
+        '<div class="card-top">' + dateTile(s.date) + '<div class="ct-main"><div class="ct-title">' + esc(s.site_label) + '</div><div class="ct-sub">Sesi pengantaran</div></div>' +
+        sessPill('DIBUKA') + '</div>' +
         '<div class="t-meta">Batas pengajuan ' + esc(fmtDate(s.cutoff_at)) + ' WITA</div>' +
-        '<div><span class="cd-chip" data-until="' + parseWita(s.cutoff_at) + '" data-prefix="Tutup dalam "></span></div>' +
+        '<div><span class="cd-ring"><span class="ring"></span><span class="cd-chip" data-until="' + parseWita(s.cutoff_at) + '" data-prefix="Tutup dalam "></span></span></div>' +
         (s.my_count ? '<div class="t-meta">Pengajuan Anda: <b>' + s.my_count + '</b></div>' : '') + (s.note ? '<div class="t-meta">' + esc(s.note) + '</div>' : '') +
         '<button class="btn primary" data-sess="' + esc(s.id) + '">' + icon('send') + ' Ajukan Pengantaran</button></div>';
     }).join('') +
-    '<div class="trip-card urgent-cta"><span class="uc-ico">' + icon('bolt') + '</span><b>Butuh kirim hari ini?</b>' +
+    '<div class="trip-card urgent-cta deco-card">' + cardDecor('bolt', true) + '<span class="uc-ico">' + icon('bolt') + '</span><b>Butuh kirim hari ini?</b>' +
     '<p>' + (sessions.length ? 'Di luar jadwal sesi, ajukan pengiriman mendadak. Operation akan meninjau secepatnya.'
       : 'Belum ada sesi yang dibuka. Untuk kebutuhan hari ini, ajukan pengiriman mendadak.') + '</p>' +
     '<button class="btn" id="cdUrgent2">' + icon('bolt') + ' Kirim Mendadak</button></div></div>' +
@@ -2502,7 +2718,7 @@ function viewTasks() {
       '<div class="section-title"><h2>Tugas Antar</h2><div><button class="btn" id="tkPrint">' + icon('printer') + ' Cetak Daftar</button></div></div>' +
       '<form class="toolbar" id="tkForm"><label>Tanggal<input type="date" name="date" value="' + esc(taskDate) + '"></label>' +
       '<button class="btn" type="submit">Tampilkan</button><button class="btn" type="button" id="tkToday">Hari ini</button></form>' +
-      '<div class="task-summary card"><div class="ts-nums">' +
+      '<div class="task-summary card"><span class="ts-ring" style="--p:' + pct + '"><b>' + pct + '%</b></span><div class="ts-nums">' +
       '<div><b data-count="' + tasks.length + '">0</b><span>Total</span></div><div><b data-count="' + cnt('ASSIGNED') + '">0</b><span>Belum diambil/dijemput</span></div>' +
       '<div><b data-count="' + cnt('PICKED_UP') + '">0</b><span>Sedang diantar</span></div><div class="ok"><b data-count="' + done + '">0</b><span>Sudah diantar</span></div>' +
       (cnt('FAILED') ? '<div class="bad"><b data-count="' + cnt('FAILED') + '">0</b><span>Gagal</span></div>' : '') + '</div>' +
@@ -2538,7 +2754,7 @@ function viewTasks() {
   }).catch(function () {});
 }
 
-function taskCard(t) {
+function taskCard(t, i) {
   var act = '';
   if (t.status === 'ASSIGNED') {
     act = '<div class="tk-actions"><button class="btn primary lg" data-pick="' + esc(t.id) + '">' + icon(K(t).icon) + ' ' + K(t).pick + '</button>' +
@@ -2551,7 +2767,8 @@ function taskCard(t) {
   } else if (t.status === 'FAILED') {
     act = '<div class="tk-fail">' + icon('alert') + '<span>Gagal: ' + esc(t.reason) + '</span></div>';
   }
-  return '<div class="task-card s-' + esc(t.status) + (t.urgent ? ' urgent' : '') + '"><div class="tk-head">' + (t.urgent ? urgentPill() : '') +
+  return '<div class="task-card deco-card s-' + esc(t.status) + (t.urgent ? ' urgent' : '') + '">' + cardDecor(K(t).icon) +
+    '<div class="tk-head">' + (typeof i === 'number' ? '<span class="tk-no">' + (i + 1) + '</span>' : '') + (t.urgent ? urgentPill() : '') +
     (t.overdue ? pill('BELUM_BUKA', 'Tertunda · ' + fmtDate(t.date)) : '') + dlvPill(t.status, t.kind) + '</div>' +
     '<div class="tk-item"><span class="tk-ico">' + icon(t.status === 'PICKED_UP' ? 'truck' : K(t).icon) + '</span><div>' + kindChip(t) + '<b>' + esc(t.item_name) + '</b>' +
     (t.qty ? '<span>' + esc(t.qty) + '</span>' : '') + '</div></div>' +
