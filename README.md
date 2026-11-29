@@ -6,7 +6,7 @@ Aplikasi web (Google Apps Script + Google Sheet) untuk mengatur order seatruck d
 |---|---|
 | **Semua role** | **Dashboard** ringkasan (KPI, grafik 7 hari, gauge, hitung mundur keberangkatan/war), pencarian menu cepat (Ctrl K) |
 | **Admin** | Kelola user (tambah, edit, reset password, aktif/nonaktif, hapus), jenis order + field dinamis per jenis, rute & site |
-| **Operation** | Jadwal rutin (template), generate perjalanan, edit perjalanan (waktu buka/expire/war, slot, catatan), tambah slot, tambah penumpang (walk-in), keluarkan order, batalkan perjalanan, rute & site, **pengantaran di site** (sesi, sesi rutin, persetujuan mendadak, terbitkan & cetak daftar) |
+| **Operation** | Jadwal rutin (template), generate perjalanan, edit perjalanan (waktu buka/expire/war, slot, catatan), tambah slot, tambah penumpang (walk-in), keluarkan order, **cetak manifest perjalanan (PDF/PNG)**, batalkan perjalanan, rute & site, **pengantaran di site** (sesi, sesi rutin, persetujuan mendadak, terbitkan & cetak daftar) |
 | **Customer (Fleet)** | Lihat jadwal, buat order, **unduh tiket (PDF/PNG)**, batalkan order sendiri (sampai jam berangkat), ajukan pengantaran ke fleet lain (terencana / mendadak), lacak kiriman & barang masuk, notifikasi |
 | **Seatruck (Kru)** | Daftar tugas antar barang/orang per hari, tandai Diambil / Diantar / Gagal, cetak daftar, notifikasi |
 

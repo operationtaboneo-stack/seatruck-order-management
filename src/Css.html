@@ -568,6 +568,9 @@
   .ticket-preview img { width: 100%; height: 100%; display: block; animation: ticketIn .7s var(--ease) both; }
   .ticket-loading { width: 100%; height: 100%; border-radius: 20px; }
   @keyframes ticketIn { from { opacity: 0; transform: translateY(16px) scale(.97) rotate(-1deg); } }
+  .manifest-preview { border-radius: 16px; background: #dfe6e1; padding: 14px; max-height: 62vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  .manifest-preview img { width: 100%; max-width: 560px; display: block; border-radius: 6px; box-shadow: 0 6px 20px rgba(16, 40, 28, .18); background: #fff; animation: ticketIn .6s var(--ease) both; }
+  .manifest-preview .skeleton { width: 100%; max-width: 560px; }
   .ticket-hint { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin: 12px 0 0; }
   .ticket-hint .ico { width: 16px; height: 16px; }
 

@@ -1246,7 +1246,8 @@ function tripDetailModal(id) {
       '<div>Mode</div><div>' + esc(LIMIT_LABEL[t.limit_mode]) + (t.war_at ? ' (war ' + esc(fmtDate(t.war_at)) + ')' : '') + '</div>' +
       '<div>Status</div><div>' + pill(t.state, STATE_LABEL[t.state]) + (t.cancel_reason ? ' ' + esc(t.cancel_reason) : '') + '</div>' +
       (t.note ? '<div>Catatan</div><div>' + esc(t.note) + '</div>' : '') + '</div>' +
-      (active ? '<div class="toolbar"><button class="btn primary" id="walkBtn">+ Tambah Penumpang</button><button class="btn" id="slotBtn">+ Slot</button></div>' : '') +
+      '<div class="toolbar">' + (active ? '<button class="btn primary" id="walkBtn">+ Tambah Penumpang</button><button class="btn" id="slotBtn">+ Slot</button>' : '') +
+      '<button class="btn" id="manifestBtn">' + icon('printer') + ' Cetak Manifest</button></div>' +
       '<div class="table-wrap"><table><thead><tr><th>#</th><th>Nama penumpang/barang</th><th>Detail</th><th>Customer</th><th>Dibuat</th><th>Status</th><th></th></tr></thead><tbody>' +
       (orders.length ? orders.map(function (o) {
         var ok = o.status === 'CONFIRMED';
@@ -1256,6 +1257,7 @@ function tripDetailModal(id) {
           (ok ? '<button class="btn small danger" data-remove="' + esc(o.id) + '">Keluarkan</button>' : '') + '</td></tr>';
       }).join('') : '<tr><td colspan="7" class="empty">Belum ada order.</td></tr>') + '</tbody></table></div>', { wide: true, noFocus: true });
     var refresh = function () { tripDetailModal(id); loadTripList(); };
+    $('#manifestBtn', body).onclick = function () { manifestModal(t, orders, function () { tripDetailModal(id); }); };
     if (active) {
       $('#walkBtn', body).onclick = function () {
         if (t.remaining <= 0) { toast('Slot penuh. Tambah slot atau batalkan order yang ada terlebih dahulu.', true); return; }
@@ -1603,33 +1605,234 @@ function dataUrlBytes(u) {
   return a;
 }
 /** PDF satu halaman berisi gambar JPEG dari canvas (penulis PDF minimal, tanpa pustaka). */
-function canvasToPdf(cv, cssW, cssH) {
-  var jpg = dataUrlBytes(cv.toDataURL('image/jpeg', 0.92));
-  var pw = Math.round(cssW * 0.75), ph = Math.round(cssH * 0.75);
+function canvasToPdf(cvs, cssW, cssH) {
+  if (!Array.isArray(cvs)) cvs = [cvs];
+  var jpgs = cvs.map(function (c) { return dataUrlBytes(c.toDataURL('image/jpeg', 0.92)); });
+  var pw = Math.round(cssW * 0.75), ph = Math.round(cssH * 0.75), N = cvs.length;
   var enc = new TextEncoder(), parts = [], pos = 0, off = [];
   function add(x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); pos += b.length; }
   function obj(n, fn) { off[n] = pos; add(n + ' 0 obj\n'); fn(); add('\nendobj\n'); }
-  add('%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n');
+  add('%PDF-1.4\n%âãÏÓ\n');
   obj(1, function () { add('<< /Type /Catalog /Pages 2 0 R >>'); });
-  obj(2, function () { add('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'); });
-  obj(3, function () {
-    add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+  var kids = [];
+  for (var i = 0; i < N; i++) kids.push((3 + i * 3) + ' 0 R');
+  obj(2, function () { add('<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + N + ' >>'); });
+  cvs.forEach(function (cv, i) {
+    var pg = 3 + i * 3, im = pg + 1, ct = pg + 2, jpg = jpgs[i];
+    obj(pg, function () {
+      add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 ' + im + ' 0 R >> >> /Contents ' + ct + ' 0 R >>');
+    });
+    obj(im, function () {
+      add('<< /Type /XObject /Subtype /Image /Width ' + cv.width + ' /Height ' + cv.height +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n');
+      add(jpg);
+      add('\nendstream');
+    });
+    var content = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Im0 Do Q';
+    obj(ct, function () { add('<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream'); });
   });
-  obj(4, function () {
-    add('<< /Type /XObject /Subtype /Image /Width ' + cv.width + ' /Height ' + cv.height +
-      ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n');
-    add(jpg);
-    add('\nendstream');
-  });
-  var content = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Im0 Do Q';
-  obj(5, function () { add('<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream'); });
-  var xref = pos;
-  add('xref\n0 6\n0000000000 65535 f \n');
-  for (var n = 1; n <= 5; n++) add(('0000000000' + off[n]).slice(-10) + ' 00000 n \n');
-  add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  var total = 3 + N * 3, xref = pos;
+  add('xref\n0 ' + total + '\n0000000000 65535 f \n');
+  for (var n = 1; n < total; n++) add(('0000000000' + off[n]).slice(-10) + ' 00000 n \n');
+  add('trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
   var out = new Uint8Array(pos), p = 0;
   parts.forEach(function (b) { out.set(b, p); p += b.length; });
   return new Blob([out], { type: 'application/pdf' });
+}
+
+/* ========================= MANIFEST PERJALANAN ========================= */
+var MF_W = 794, MF_H = 1123; // A4 portrait pada 96 dpi
+/** Bungkus teks ke beberapa baris (maks. maxLines) sesuai lebar. */
+function mfWrap(c, text, maxW, maxLines) {
+  var words = String(text === undefined || text === null || text === '' ? '-' : text).split(/\s+/), lines = [], cur = '';
+  words.forEach(function (w) {
+    var t = cur ? cur + ' ' + w : w;
+    if (c.measureText(t).width <= maxW || !cur) cur = t;
+    else { lines.push(cur); cur = w; }
+  });
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    var l = lines[maxLines - 1];
+    while (l.length > 1 && c.measureText(l + '…').width > maxW) l = l.slice(0, -1);
+    lines[maxLines - 1] = l + '…';
+  }
+  return lines;
+}
+function mfSafe(s) { return String(s || '').replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, ''); }
+
+/** Gambar manifest ke satu atau beberapa kanvas A4. Resolve array kanvas. */
+function renderManifest(trip, orders) {
+  var fonts = (document.fonts && document.fonts.load)
+    ? Promise.all([document.fonts.load(tkFont(800, 30)), document.fonts.load(tkFont(700, 14)), document.fonts.load(tkFont(500, 12))]).catch(function () {})
+    : Promise.resolve();
+  return fonts.then(function () {
+    var G9 = '#0f3d2a', G7 = '#1b5e3b', G1 = '#e3f4ea', TXT = '#111a14', MUT = '#6b7770', LINE = '#cfd8d2';
+    var confirmed = orders.filter(function (o) { return o.status === 'CONFIRMED'; });
+    var dropped = orders.length - confirmed.length;
+    var w = witaDate(nowMs());
+    var printed = pad2(w.getUTCDate()) + '/' + pad2(w.getUTCMonth() + 1) + '/' + w.getUTCFullYear() + ' ' + pad2(w.getUTCHours()) + ':' + pad2(w.getUTCMinutes()) + ' WITA';
+    var dep = String(trip.depart_at || '');
+    var cols = [['NO', 34], ['NAMA PENUMPANG / BARANG', 190], ['DETAIL', 168], ['CUSTOMER', 138], ['PARAF', 150]]; // total 680
+    var X0 = 57, TW = 680, M = 40, FOOT = 1070, ROWPAD = 8;
+
+    var pages = [];
+    var cv, c, y, pageNo;
+    function newPage() {
+      cv = document.createElement('canvas');
+      cv.width = MF_W * 2; cv.height = MF_H * 2;
+      c = cv.getContext('2d'); c.scale(2, 2);
+      c.fillStyle = '#fff'; c.fillRect(0, 0, MF_W, MF_H);
+      c.textBaseline = 'alphabetic';
+      pages.push(cv);
+      pageNo = pages.length;
+      // kop
+      var g = c.createLinearGradient(0, 0, MF_W, 0);
+      g.addColorStop(0, '#23784b'); g.addColorStop(1, G9);
+      c.fillStyle = g; c.fillRect(0, 0, MF_W, 70);
+      c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(X0 + 14, 35, 15, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = '#fff'; c.beginPath(); c.moveTo(X0 + 5, 37); c.lineTo(X0 + 23, 37); c.lineTo(X0 + 20, 43); c.lineTo(X0 + 8, 43); c.closePath(); c.fill();
+      c.fillRect(X0 + 10, 31, 8, 6);
+      c.textAlign = 'left'; c.font = tkFont(700, 19); c.fillText('Seatruck', X0 + 36, 41);
+      var sw = c.measureText('Seatruck').width;
+      c.fillStyle = '#7fd1a1'; c.font = tkFont(800, 19); c.fillText('Order', X0 + 38 + sw, 41);
+      c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = tkFont(800, 15); c.fillText('MANIFEST PERJALANAN', MF_W - X0, 33);
+      c.font = tkFont(500, 11); c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('Dicetak ' + printed, MF_W - X0, 50);
+      c.textAlign = 'left';
+      y = 92;
+    }
+    function infoBlock() {
+      var parts = String(trip.route_label || '-').split(' → ');
+      c.fillStyle = TXT;
+      var ttl = tkFit(c, parts.join('  →  '), TW, 28, 15, 800);
+      c.fillText(ttl, X0, y + 24);
+      y += 38;
+      var items = [['BERANGKAT', tkDate(dep) + ', ' + (dep.slice(11, 16) || '-') + ' WITA'], ['JENIS ORDER', trip.type_label || '-'],
+        ['TERISI', trip.booked + ' / ' + trip.slots + ' slot'], ['STATUS', STATE_LABEL[trip.state] || trip.state]];
+      var cw = TW / items.length;
+      items.forEach(function (it, i) {
+        var x = X0 + i * cw;
+        c.fillStyle = MUT; c.font = tkFont(700, 10); c.fillText(it[0], x, y + 8);
+        c.fillStyle = TXT; c.fillText(tkFit(c, it[1], cw - 12, 13, 9, 700), x, y + 26);
+      });
+      y += 40;
+      if (trip.note) {
+        c.font = tkFont(500, 11.5); c.fillStyle = '#4a5650';
+        mfWrap(c, 'Catatan: ' + trip.note, TW, 2).forEach(function (ln) { c.fillText(ln, X0, y + 8); y += 15; });
+        y += 4;
+      }
+      c.strokeStyle = LINE; c.lineWidth = 1; c.beginPath(); c.moveTo(X0, y); c.lineTo(X0 + TW, y); c.stroke();
+      y += 14;
+    }
+    function tableHead() {
+      c.fillStyle = G1; tkRRect(c, X0, y, TW, 26, 8); c.fill();
+      var x = X0;
+      c.fillStyle = G7; c.font = tkFont(800, 9.5);
+      cols.forEach(function (col) { c.fillText(col[0], x + 8, y + 17); x += col[1]; });
+      y += 30;
+    }
+    function footer() {
+      c.fillStyle = MUT; c.font = tkFont(500, 10); c.textAlign = 'left';
+      c.fillText('Seatruck Order Management · ' + (trip.route_label || '') + ' · ' + tkDate(dep), X0, MF_H - 26);
+    }
+
+    newPage(); infoBlock(); tableHead();
+    var rowsOnPage = 0;
+    confirmed.forEach(function (o, i) {
+      // siapkan teks tiap kolom lalu hitung tinggi baris
+      c.font = tkFont(700, 12);
+      var nameL = mfWrap(c, o.item_name, cols[1][1] - 14, 3);
+      c.font = tkFont(500, 11);
+      var extra = Object.keys(o.extra || {}).map(function (k) { return k + ': ' + o.extra[k]; }).join('; ');
+      var extraL = extra ? mfWrap(c, extra, cols[2][1] - 14, 3) : ['-'];
+      var custL = mfWrap(c, o.customer_label, cols[3][1] - 14, 2);
+      var lines = Math.max(nameL.length, extraL.length, custL.length, 1);
+      var rh = Math.max(34, lines * 15 + ROWPAD * 2);
+      if (y + rh > FOOT - 26) { footer(); newPage(); tableHead(); rowsOnPage = 0; }
+      if (rowsOnPage % 2 === 1) { c.fillStyle = '#f7faf8'; c.fillRect(X0, y, TW, rh); }
+      var x = X0;
+      c.fillStyle = TXT; c.font = tkFont(800, 12); c.fillText(String(i + 1), x + 10, y + ROWPAD + 11);
+      x += cols[0][1];
+      c.font = tkFont(700, 12); nameL.forEach(function (ln, k) { c.fillText(ln, x + 8, y + ROWPAD + 11 + k * 15); });
+      x += cols[1][1];
+      c.fillStyle = '#3d4943'; c.font = tkFont(500, 11); extraL.forEach(function (ln, k) { c.fillText(ln, x + 8, y + ROWPAD + 11 + k * 15); });
+      x += cols[2][1];
+      c.fillStyle = TXT; custL.forEach(function (ln, k) { c.fillText(ln, x + 8, y + ROWPAD + 11 + k * 15); });
+      x += cols[3][1];
+      c.strokeStyle = LINE; c.lineWidth = 1; c.setLineDash([3, 3]);
+      c.beginPath(); c.moveTo(x + 10, y + rh - 9); c.lineTo(x + cols[4][1] - 10, y + rh - 9); c.stroke(); c.setLineDash([]);
+      c.beginPath(); c.moveTo(X0, y + rh); c.lineTo(X0 + TW, y + rh); c.strokeStyle = '#e7ece9'; c.stroke();
+      y += rh; rowsOnPage++;
+    });
+    if (!confirmed.length) {
+      c.fillStyle = MUT; c.font = tkFont(600, 14); c.textAlign = 'center';
+      c.fillText('Belum ada order pada perjalanan ini.', MF_W / 2, y + 50); c.textAlign = 'left'; y += 90;
+    }
+    // ringkasan + tanda tangan (butuh ±190 px); pindah halaman bila tidak muat
+    if (y + 190 > FOOT) { footer(); newPage(); }
+    y += 18;
+    c.fillStyle = G1; tkRRect(c, X0, y, TW, 44, 12); c.fill();
+    var sum = [['TOTAL TERDAFTAR', String(confirmed.length)], ['SISA SLOT', String(Math.max(0, trip.slots - confirmed.length))],
+      ['DIBATALKAN / DIKELUARKAN', String(dropped)]];
+    sum.forEach(function (it, i) {
+      var x = X0 + 16 + i * 220;
+      c.fillStyle = MUT; c.font = tkFont(700, 9.5); c.fillText(it[0], x, y + 17);
+      c.fillStyle = G9; c.font = tkFont(800, 17); c.fillText(it[1], x, y + 36);
+    });
+    y += 74;
+    [['Operation', X0 + 40], ['Petugas / Nakhoda', X0 + 400]].forEach(function (sg) {
+      c.fillStyle = MUT; c.font = tkFont(600, 11); c.textAlign = 'center';
+      c.fillText(sg[0], sg[1] + 120, y);
+      c.strokeStyle = '#444'; c.lineWidth = 1; c.beginPath(); c.moveTo(sg[1], y + 70); c.lineTo(sg[1] + 240, y + 70); c.stroke();
+      c.fillStyle = MUT; c.font = tkFont(500, 10); c.fillText('Nama & tanda tangan', sg[1] + 120, y + 85);
+      c.textAlign = 'left';
+    });
+    footer();
+    // nomor halaman
+    pages.forEach(function (pc, i) {
+      var cc = pc.getContext('2d');
+      cc.textAlign = 'right'; cc.fillStyle = MUT; cc.font = tkFont(600, 10);
+      cc.fillText('Halaman ' + (i + 1) + ' / ' + pages.length, MF_W - X0, MF_H - 26);
+      cc.textAlign = 'left';
+    });
+    return pages;
+  });
+}
+
+/** Satukan beberapa kanvas halaman menjadi satu gambar panjang (untuk PNG). */
+function stackCanvases(cvs) {
+  if (cvs.length === 1) return cvs[0];
+  var out = document.createElement('canvas');
+  out.width = cvs[0].width; out.height = cvs[0].height * cvs.length;
+  var oc = out.getContext('2d');
+  cvs.forEach(function (c, i) { oc.drawImage(c, 0, i * c.height); });
+  return out;
+}
+
+/** Modal manifest: pratinjau + unduh PDF / PNG. */
+function manifestModal(trip, orders, back) {
+  var body = openModal('Cetak Manifest Perjalanan',
+    '<div class="manifest-preview"><div class="ticket-loading skeleton" style="aspect-ratio:794/1123"></div></div>' +
+    '<p class="muted ticket-hint" id="mfInfo">' + icon('printer') + ' Menyiapkan manifest…</p>' +
+    '<div class="form-actions"><button type="button" class="btn" id="mfBack">Kembali</button>' +
+    '<button type="button" class="btn" id="mfPng" disabled>' + icon('image') + ' Unduh PNG</button>' +
+    '<button type="button" class="btn primary" id="mfPdf" disabled>' + icon('download') + ' Unduh PDF</button></div>', { wide: true, noFocus: true });
+  $('#mfBack', body).onclick = function () { if (back) back(); else closeModal(); };
+  renderManifest(trip, orders).then(function (pages) {
+    var prev = $('.manifest-preview', body);
+    if (!prev || !document.body.contains(prev)) return;
+    prev.innerHTML = pages.map(function (pc, i) {
+      return '<img src="' + pc.toDataURL('image/jpeg', 0.85) + '" alt="Halaman ' + (i + 1) + '">';
+    }).join('');
+    $('#mfInfo', body).innerHTML = icon('printer') + ' ' + pages.length + ' halaman A4 · ' + orders.filter(function (o) { return o.status === 'CONFIRMED'; }).length + ' order terdaftar.';
+    var base = 'Manifest-' + mfSafe(trip.route_label) + '-' + String(trip.depart_at || '').slice(0, 10) + '-' + String(trip.depart_at || '').slice(11, 16).replace(':', '');
+    var png = $('#mfPng', body), pdf = $('#mfPdf', body);
+    png.disabled = pdf.disabled = false;
+    png.onclick = function () {
+      stackCanvases(pages).toBlob(function (b) { downloadBlob(b, base + '.png'); toast('Manifest PNG diunduh.'); }, 'image/png');
+    };
+    pdf.onclick = function () { downloadBlob(canvasToPdf(pages, MF_W, MF_H), base + '.pdf'); toast('Manifest PDF diunduh.'); };
+  }).catch(function () { toast('Manifest gagal dibuat. Coba lagi.', true); });
 }
 
 function downloadBlob(blob, name) {
