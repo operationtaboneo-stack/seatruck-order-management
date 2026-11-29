@@ -20,6 +20,7 @@ Semua waktu memakai **WITA (Asia/Makassar)**.
 ```
 login.bat / push.bat / pull.bat / logout.bat   perintah clasp (Apps Script)
 simpan.bat                                     simpan perubahan ke GitHub (commit + push)
+deploy-ulang.bat                               picu ulang publikasi GitHub Pages tanpa perubahan kode
 .clasp.json                                    Script ID + rootDir "src"
 .gitignore / .gitattributes                    pengaturan Git
 assets/                                        ikon aplikasi (favicon) & manifest
@@ -104,6 +105,10 @@ src/
 - Tampilan memanggil server di URL yang tertulis di **`pages.config.json`**. Jika suatu saat membuat **New deployment** di Apps Script (URL `/exec` berganti), ganti `apiUrl` di file itu lalu `simpan.bat`.
 - Coba build di komputer: `node tools/build-pages.js` → hasil di `_site/index.html` (tidak di-commit).
 - User perlu login sekali lagi saat pertama membuka alamat GitHub Pages (login tersimpan per alamat).
+
+### Jika publikasi GitHub Pages gagal (Actions merah)
+- Kegagalan di langkah *Deploy to GitHub Pages* biasanya sesaat. Klik **Re-run jobs** di halaman run tersebut, atau jalankan **`deploy-ulang.bat`** (commit kosong + push) untuk memicu ulang.
+- Jika tetap merah, buka run itu → langkah yang gagal → salin pesan error-nya.
 
 ### Logo / ikon tab browser
 - Ikon ada di folder `assets/` (`favicon.svg`, `favicon.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `manifest.webmanifest`) dan ikut dipublikasikan ke GitHub Pages. Link Apps Script `/exec` memakai `favicon.png` dari alamat GitHub Pages (`setFaviconUrl` di `Code.js`).
