@@ -1944,7 +1944,7 @@ function barChart(series, today, unit) {
   return '<div class="bars">' + series.map(function (s, i) {
     var v = s.value;
     var cls = !v ? 'v-zero' : (i === maxIdx ? 'v-max' : (v >= max * 0.6 ? 'v-hi' : 'v-lo'));
-    var h = !v ? 40 + (i * 17) % 38 : 30 + 70 * v / max;
+    var h = !v ? 22 : 30 + 70 * v / max; // nol: tinggi seragam & selalu paling rendah
     return '<div class="bar' + (s.date === today ? ' today' : '') + '"><div class="bar-fill ' + cls + '" style="height:' + h.toFixed(1) + '%;--i:' + i + '">' +
       '<span class="bar-tip">' + v + ' ' + esc(unit) + '</span></div><div class="bar-label">' + esc(dayShort(s.date)) + '</div></div>';
   }).join('') + '</div>';
