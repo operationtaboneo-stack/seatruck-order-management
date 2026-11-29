@@ -1,7 +1,7 @@
 /**
  * Jalankan setup() SEKALI dari editor Apps Script:
  *  - membuat semua sheet + header (menambah kolom yang belum ada jika sheet sudah ada)
- *  - membuat akun admin awal (lihat INITIAL_ADMIN di Config.js)
+ *  - membuat akun admin awal (lihat INITIAL_ADMIN di Config.js; password tampil di log eksekusi)
  *  - membuat jenis order awal jika masih kosong
  *  - memasang trigger harian untuk generate perjalanan dari template
  * Aman dijalankan ulang.
@@ -32,13 +32,16 @@ function setup() {
   });
   DB_CACHE_ = {};
 
-  // Admin awal
+  // Admin awal (password dari Script Property INITIAL_ADMIN_PASSWORD, atau acak)
+  var initialPassword = null;
   if (!findUserByUsername_(INITIAL_ADMIN.username)) {
+    initialPassword = PropertiesService.getScriptProperties().getProperty('INITIAL_ADMIN_PASSWORD') ||
+      Utilities.getUuid().replace(/-/g, '').slice(0, 10);
     var salt = newSalt_();
     dbInsert_('Users', {
       id: genId_('US'),
       username: INITIAL_ADMIN.username,
-      password_hash: hashPassword_(INITIAL_ADMIN.password, salt),
+      password_hash: hashPassword_(initialPassword, salt),
       salt: salt,
       role: 'admin',
       display_name: INITIAL_ADMIN.display_name,
@@ -56,7 +59,9 @@ function setup() {
   }
 
   installTriggers();
-  Logger.log('Setup selesai. Login admin: ' + INITIAL_ADMIN.username + ' (wajib ganti password saat login pertama).');
+  Logger.log('Setup selesai.' + (initialPassword
+    ? ' Login admin awal: ' + INITIAL_ADMIN.username + ' / ' + initialPassword + ' (wajib ganti password saat login pertama).'
+    : ' Akun admin sudah ada sebelumnya.'));
 }
 
 /** Pasang (ulang) trigger harian generate perjalanan pukul ~00:30 WITA. */

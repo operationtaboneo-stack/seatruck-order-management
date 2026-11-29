@@ -12,6 +12,9 @@ Aplikasi web (Google Apps Script + Google Sheet) untuk mengatur order seatruck d
 
 Semua waktu memakai **WITA (Asia/Makassar)**.
 
+**Alamat web:** https://operationtaboneo-stack.github.io/seatruck-order-management/
+(tampilan di GitHub Pages, server di Google Apps Script). Link Apps Script `/exec` lama tetap bisa dipakai.
+
 ## Struktur folder
 
 ```
@@ -19,6 +22,9 @@ login.bat / push.bat / pull.bat / logout.bat   perintah clasp (Apps Script)
 simpan.bat                                     simpan perubahan ke GitHub (commit + push)
 .clasp.json                                    Script ID + rootDir "src"
 .gitignore / .gitattributes                    pengaturan Git
+pages.config.json                              URL API Apps Script (/exec) untuk tampilan GitHub Pages
+tools/build-pages.js                           membangun _site/index.html dari src/ untuk GitHub Pages
+.github/workflows/pages.yml                    GitHub Actions: build + publikasi GitHub Pages setiap push ke main
 src/
   Bootstrap.js      bundle data per role untuk client
   appsscript.json   manifest (timezone, web app)
@@ -33,7 +39,7 @@ src/
   Notifications.js  notifikasi in-app
   Dashboard.js      data ringkasan dashboard per role
   Delivery.js       pengantaran barang antar fleet di site
-  Code.js           doGet() + router API
+  Code.js           doGet() + doPost() (API JSON untuk GitHub Pages) + router API
   Index.html / Css.html / Script.html   tampilan web app
 ```
 
@@ -46,7 +52,7 @@ src/
 4. Buka spreadsheet → **Extensions → Apps Script**, pilih fungsi **`setup`** lalu klik **Run** dan izinkan akses.
    Setup akan:
    - membuat sheet `Users, OrderTypes, OrderTypeFields, Routes, Templates, Trips, Orders, Notifications`
-   - membuat admin awal **`admin` / `admin123`** (bisa diubah di `Config.js` sebelum setup). Password wajib diganti saat login pertama.
+   - membuat admin awal **`admin`** (hanya jika belum ada). Password diambil dari *Script Property* `INITIAL_ADMIN_PASSWORD` (Project Settings → Script Properties) atau dibuat acak dan **ditampilkan di log eksekusi** setup. Password wajib diganti saat login pertama.
    - membuat jenis order awal: Orang, Material, 3rd Party
    - memasang trigger harian (±00:30 WITA) untuk generate perjalanan dari template
 5. **Deploy web app**: di editor Apps Script → **Deploy → New deployment → Web app**
@@ -61,15 +67,18 @@ src/
 
 | Bagian | Peran |
 |---|---|
-| **GitHub** (repo *private*) | Menyimpan kode sumber + riwayat setiap perubahan, cadangan, kolaborasi. Tidak menjalankan aplikasi. |
-| **Google Apps Script** | Menjalankan aplikasi (web app `/exec`, API, trigger harian). |
+| **GitHub** (repo *publik*) | Menyimpan kode sumber + riwayat setiap perubahan, cadangan, kolaborasi. |
+| **GitHub Pages** | Menyajikan **tampilan** web (HTML/CSS/JS) di alamat `operationtaboneo-stack.github.io/seatruck-order-management`. Dibangun otomatis oleh GitHub Actions setiap push ke `main`. |
+| **Google Apps Script** | **Server/API**: semua logika, login, kunci data, trigger harian. Tampilan memanggilnya lewat `doPost` di URL `/exec`. |
 | **Google Sheets** | Database (user, order, perjalanan, pengantaran). Tidak disimpan di GitHub. |
 | **clasp** | Jembatan folder lokal ↔ Apps Script (`push.bat` / `pull.bat`). |
 
 **Alur kerja setiap ada perubahan:**
 1. Edit kode di folder `src`.
-2. Jalankan **`simpan.bat`** → tulis keterangan perubahan → kode tersimpan di GitHub.
-3. Jalankan **`push.bat`** → di Apps Script: **Deploy → Manage deployments → Edit → New version → Deploy**.
+2. Jalankan **`simpan.bat`** → tulis keterangan perubahan → kode tersimpan di GitHub, dan **tampilan di GitHub Pages ter-update otomatis** (±1–2 menit, lihat tab *Actions*).
+3. Jika ada perubahan file server (`*.js`), jalankan juga **`push.bat`** → di Apps Script: **Deploy → Manage deployments → Edit → New version → Deploy**. Jika ragu, lakukan saja: tidak ada ruginya.
+
+> Perubahan tampilan (`Index.html`, `Css.html`, `Script.html`) cukup lewat `simpan.bat`. Tetapi jika tampilan memakai *action* server yang baru, server juga harus di-deploy, kalau tidak tombolnya akan error "Aksi tidak dikenal".
 
 **Aturan penting**
 - Jika kode diedit langsung di editor Apps Script online, jalankan **`pull.bat`** lalu **`simpan.bat`** supaya GitHub tidak tertinggal.
@@ -80,9 +89,20 @@ src/
 2. `git clone <URL repo>` → masuk ke foldernya.
 3. Jalankan `login.bat` (akun Google pemilik script), lalu kerjakan alur di atas seperti biasa.
 
-**Keamanan**
-- Repo harus **private**: berisi Script ID (`.clasp.json`) dan password admin awal (`Config.js`, wajib diganti saat login pertama).
+**Keamanan (repo publik)**
+- Kode bisa dibaca siapa saja, tetapi **data di Google Sheets tidak ikut** dan hanya bisa diakses lewat API yang memeriksa login & role.
+- Yang terlihat publik: Script ID (`.clasp.json`) dan URL `/exec`. Keduanya tidak memberi akses mengubah script.
+- Password admin awal tidak lagi ada di kode. Commit awal masih memuat password bawaan lama (`admin123`). Pastikan akun admin sudah memakai password baru (sistem memaksa ganti saat login pertama).
 - File login clasp (`.clasprc.json`, ada di folder user Windows) tidak pernah masuk repo; sudah dikecualikan di `.gitignore`.
+
+### GitHub Pages (alamat web)
+- Pengaturan sekali saja di github.com:
+  1. **Settings → General → Danger Zone → Change visibility → Public** (GitHub Pages gratis hanya untuk repo publik).
+  2. **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+  3. Tab **Actions → Deploy GitHub Pages → Run workflow** (berikutnya otomatis setiap push).
+- Tampilan memanggil server di URL yang tertulis di **`pages.config.json`**. Jika suatu saat membuat **New deployment** di Apps Script (URL `/exec` berganti), ganti `apiUrl` di file itu lalu `simpan.bat`.
+- Coba build di komputer: `node tools/build-pages.js` → hasil di `_site/index.html` (tidak di-commit).
+- User perlu login sekali lagi saat pertama membuka alamat GitHub Pages (login tersimpan per alamat).
 
 ## Aturan bisnis
 

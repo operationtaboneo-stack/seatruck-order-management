@@ -221,28 +221,48 @@ function loading(on) {
   $('#loading').classList.toggle('hidden', loadingCount === 0);
 }
 
+/**
+ * Jalur ke server. Di dalam Apps Script (link /exec) memakai google.script.run;
+ * di GitHub Pages memakai fetch ke doPost Apps Script (window.SEATRUCK_API_URL).
+ * fn: 'api' | 'apiLogin' | 'apiLogout'. Resolve dengan hasil mentah fungsi server.
+ */
+function serverCall(fn, args) {
+  if (window.google && google.script && google.script.run) {
+    return new Promise(function (resolve, reject) {
+      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+  if (!window.SEATRUCK_API_URL) return Promise.reject(new Error('Alamat server (apiUrl) belum diatur.'));
+  return fetch(window.SEATRUCK_API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // simple request: tanpa preflight CORS
+    body: JSON.stringify({ fn: fn, args: args })
+  }).then(function (r) {
+    if (!r.ok) throw new Error('Server error (' + r.status + ').');
+    return r.json();
+  }, function () {
+    throw new Error('Tidak dapat terhubung ke server. Periksa koneksi internet.');
+  });
+}
+
 /** Panggil API server. Mengembalikan Promise berisi data. */
 function call(action, payload, opts) {
   opts = opts || {};
   if (!opts.silent) loading(true);
-  return new Promise(function (resolve, reject) {
-    google.script.run
-      .withSuccessHandler(function (res) {
-        if (!opts.silent) loading(false);
-        if (res && res.ok) {
-          if (res.bundle) { S.writeSeq++; applyBundle(res.bundle); } // data terbaru setelah action tulis
-          return resolve(res.data);
-        }
-        if (res && res.code === 'SESSION_EXPIRED') { forceLogout(res.error); return reject(new Error(res.error)); }
-        var msg = (res && res.error) || 'Terjadi kesalahan.';
-        if (!opts.silent) toast(msg, true);
-        reject(new Error(msg));
-      })
-      .withFailureHandler(function (err) {
-        if (!opts.silent) { loading(false); toast(err.message || String(err), true); }
-        reject(err);
-      })
-      .api(action, S.token, payload || {});
+  return serverCall('api', [action, S.token, payload || {}]).then(function (res) {
+    if (!opts.silent) loading(false);
+    if (res && res.ok) {
+      if (res.bundle) { S.writeSeq++; applyBundle(res.bundle); } // data terbaru setelah action tulis
+      return res.data;
+    }
+    if (res && res.code === 'SESSION_EXPIRED') { forceLogout(res.error); throw new Error(res.error); }
+    var msg = (res && res.error) || 'Terjadi kesalahan.';
+    if (!opts.silent) toast(msg, true);
+    throw new Error(msg);
+  }, function (err) {
+    if (!opts.silent) { loading(false); toast(err.message || String(err), true); }
+    throw err;
   });
 }
 
@@ -375,18 +395,15 @@ $('#loginForm').addEventListener('submit', function (e) {
   var f = e.target;
   $('#loginError').textContent = '';
   loading(true);
-  google.script.run
-    .withSuccessHandler(function (res) {
-      loading(false);
-      if (!res.ok) { $('#loginError').textContent = res.error; return; }
-      S.token = res.data.token;
-      S.user = res.data.user;
-      store('seatruck_token', S.token);
-      f.password.value = '';
-      startApp();
-    })
-    .withFailureHandler(function (err) { loading(false); $('#loginError').textContent = err.message; })
-    .apiLogin(f.username.value, f.password.value);
+  serverCall('apiLogin', [f.username.value, f.password.value]).then(function (res) {
+    loading(false);
+    if (!res || !res.ok) { $('#loginError').textContent = (res && res.error) || 'Login gagal.'; return; }
+    S.token = res.data.token;
+    S.user = res.data.user;
+    store('seatruck_token', S.token);
+    f.password.value = '';
+    startApp();
+  }, function (err) { loading(false); $('#loginError').textContent = err.message; });
 });
 
 function forceLogout(msg) {
@@ -402,7 +419,7 @@ function forceLogout(msg) {
 
 $('#logoutBtn').addEventListener('click', function () {
   var t = S.token;
-  google.script.run.apiLogout(t);
+  serverCall('apiLogout', [t]).catch(function () {});
   forceLogout();
 });
 $('#pwBtn').addEventListener('click', function () { changePasswordModal(false); });
@@ -2570,12 +2587,9 @@ var VIEWS = {
   var t = load('seatruck_token');
   if (!t) return showLogin();
   S.token = t;
-  google.script.run
-    .withSuccessHandler(function (res) {
-      if (res && res.ok) { S.user = res.data; startApp(); }
-      else { store('seatruck_token', null); showLogin(); }
-    })
-    .withFailureHandler(function () { showLogin(); })
-    .api('me', t, {});
+  serverCall('api', ['me', t, {}]).then(function (res) {
+    if (res && res.ok) { S.user = res.data; startApp(); }
+    else { store('seatruck_token', null); showLogin(); }
+  }, function () { showLogin(); });
 })();
 </script>

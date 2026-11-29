@@ -10,6 +10,30 @@ function doGet() {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
+/**
+ * API JSON untuk tampilan yang disajikan dari luar Apps Script (GitHub Pages).
+ * Body (text/plain agar tanpa preflight CORS): {"fn": "api"|"apiLogin"|"apiLogout", "args": [...]}
+ * Hasilnya sama persis dengan pemanggilan google.script.run.
+ */
+var POST_FNS_ = {
+  api: function (a) { return api(a[0], a[1], a[2]); },
+  apiLogin: function (a) { return apiLogin(a[0], a[1]); },
+  apiLogout: function (a) { return apiLogout(a[0]); }
+};
+
+function doPost(e) {
+  var out;
+  try {
+    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var fn = POST_FNS_[body.fn];
+    if (!fn || !POST_FNS_.hasOwnProperty(body.fn)) throw new Error('Fungsi tidak dikenal.');
+    out = fn(Array.isArray(body.args) ? body.args : []);
+  } catch (err) {
+    out = { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
 function include(name) {
   return HtmlService.createHtmlOutputFromFile(name).getContent();
 }

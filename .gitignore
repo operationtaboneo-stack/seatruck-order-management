@@ -16,3 +16,6 @@ desktop.ini
 # Pengaturan editor
 .vscode/
 .idea/
+
+# Hasil build GitHub Pages (dibangun ulang oleh GitHub Actions)
+_site/

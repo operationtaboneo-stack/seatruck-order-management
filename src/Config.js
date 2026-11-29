@@ -8,10 +8,13 @@ var TZ_OFFSET = '+08:00';          // WITA tidak memakai DST
 var SESSION_TTL_SECONDS = 21600;   // 6 jam (maksimum CacheService)
 var HASH_ITERATIONS = 200;
 
-/** Akun admin awal yang dibuat oleh setup(). Wajib ganti password saat login pertama. */
+/**
+ * Akun admin awal yang dibuat oleh setup() (hanya jika belum ada). Password TIDAK disimpan di kode:
+ * diambil dari Script Property INITIAL_ADMIN_PASSWORD, atau dibuat acak dan ditampilkan di log eksekusi.
+ * Wajib ganti password saat login pertama.
+ */
 var INITIAL_ADMIN = {
   username: 'admin',
-  password: 'admin123',
   display_name: 'Administrator'
 };
 
