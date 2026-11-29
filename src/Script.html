@@ -22,7 +22,7 @@ var NAV = {
   operation: [['dashboard', 'Dashboard'], ['trips', 'Perjalanan'], ['templates', 'Jadwal Rutin'], ['delivery', 'Pengantaran'],
     ['routes', 'Rute & Site'], ['notifs', 'Notifikasi']],
   customer: [['dashboard', 'Dashboard'], ['schedule', 'Jadwal'], ['myorders', 'Order Saya'], ['cdelivery', 'Pengantaran'], ['notifs', 'Notifikasi']],
-  seatruck: [['dashboard', 'Dashboard'], ['tasks', 'Tugas Antar'], ['notifs', 'Notifikasi']]
+  seatruck: [['dashboard', 'Dashboard'], ['tasks', 'Tugas Antar'], ['trips', 'Semua Order'], ['notifs', 'Notifikasi']]
 };
 var NAV_ICON = { dashboard: 'dashboard', users: 'users', types: 'types', routes: 'routes', trips: 'ship', templates: 'templates',
   schedule: 'calendar', myorders: 'clipboard', notifs: 'bell', delivery: 'truck', cdelivery: 'truck', tasks: 'package' };
@@ -1111,12 +1111,13 @@ function viewTrips() {
   if (!tripFilter) tripFilter = { from: today(), to: addDays(today(), 7), order_type_id: '' };
   loadMasters().then(function () {
     var m = setMain(
-      '<div class="section-title"><h2>Perjalanan</h2><button class="btn primary" id="addTrip">' + icon('plus') + ' Perjalanan Manual</button></div>' +
+      '<div class="section-title"><h2>' + (S.user.role === 'operation' ? 'Perjalanan' : 'Semua Order') + '</h2>' +
+      (S.user.role === 'operation' ? '<button class="btn primary" id="addTrip">' + icon('plus') + ' Perjalanan Manual</button>' : '') + '</div>' +
       '<form class="toolbar" id="tfForm"><label>Dari<input type="date" name="from" value="' + tripFilter.from + '"></label>' +
       '<label>Sampai<input type="date" name="to" value="' + tripFilter.to + '"></label>' +
       '<label>Jenis<select name="order_type_id">' + optionList(S.orderTypes, 'id', function (x) { return x.name; }, tripFilter.order_type_id, 'Semua') + '</select></label>' +
       '<button class="btn" type="submit">Tampilkan</button></form><div id="tripList"></div>');
-    $('#addTrip', m).onclick = function () { tripForm(null); };
+    if ($('#addTrip', m)) $('#addTrip', m).onclick = function () { tripForm(null); };
     $('#tfForm', m).addEventListener('submit', function (e) {
       e.preventDefault(); tripFilter = formData(e.target); loadTripList();
     });
@@ -1153,7 +1154,7 @@ function loadTripList() {
           miniTimeline([['Buka', shortDT(t.open_at), '#2f8f5b'], ['Expire', shortDT(t.close_at), '#c27c0e']]) +
           '</td><td><div class="stack">' + pill(t.state, STATE_LABEL[t.state]) + modeChip(t.limit_mode) + (t.war_at ? '<span class="muted" style="font-size:11px">war ' + esc(shortDT(t.war_at)) + '</span>' : '') +
           '</div></td><td class="actions"><button class="btn small primary" data-detail="' + esc(t.id) + '">' + icon('list') + ' Detail</button>' +
-          (cancelled ? '' : '<button class="btn small icon-only" title="Edit perjalanan" data-edit="' + esc(t.id) + '">' + icon('edit') + '</button><button class="btn small icon-only" title="Tambah slot" data-slot="' + esc(t.id) +
+          (cancelled || S.user.role !== 'operation' ? '' : '<button class="btn small icon-only" title="Edit perjalanan" data-edit="' + esc(t.id) + '">' + icon('edit') + '</button><button class="btn small icon-only" title="Tambah slot" data-slot="' + esc(t.id) +
             '">' + icon('seat') + '</button><button class="btn small danger icon-only" title="Batalkan perjalanan" data-cancel="' + esc(t.id) + '">' + icon('x') + '</button>') + '</td></tr>';
       }).join('') : '<tr><td colspan="6">' + emptyBox('ship', 'Tidak ada perjalanan pada rentang ini.') + '</td></tr>') + '</tbody></table></div>';
     decorate(el);
@@ -1236,7 +1237,8 @@ function tripDetailSource(id) {
 function tripDetailModal(id) {
   tripDetailSource(id).then(function (res) {
     var t = res.trip, orders = res.orders;
-    var active = t.status !== 'CANCELLED';
+    var isOps = S.user.role === 'operation';
+    var active = t.status !== 'CANCELLED' && isOps;
     var no = 0;
     var body = openModal('Detail Perjalanan',
       '<div class="kv"><div>Berangkat</div><div><b>' + esc(fmtDate(t.depart_at)) + '</b> WITA</div>' +
@@ -1254,7 +1256,7 @@ function tripDetailModal(id) {
         return '<tr class="' + (ok ? '' : 'dim') + '"><td>' + (ok ? ++no : '') + '</td><td>' + esc(o.item_name) + '</td><td>' + extraText(o.extra) + '</td><td>' +
           esc(o.customer_label) + '</td><td>' + esc(o.created_at) + '</td><td>' + pill(o.status, ORDER_LABEL[o.status]) +
           (o.cancel_reason ? '<br><span class="muted">' + esc(o.cancel_reason) + '</span>' : '') + '</td><td>' +
-          (ok ? '<button class="btn small danger" data-remove="' + esc(o.id) + '">Keluarkan</button>' : '') + '</td></tr>';
+          (ok && isOps ? '<button class="btn small danger" data-remove="' + esc(o.id) + '">Keluarkan</button>' : '') + '</td></tr>';
       }).join('') : '<tr><td colspan="7" class="empty">Belum ada order.</td></tr>') + '</tbody></table></div>', { wide: true, noFocus: true });
     var refresh = function () { tripDetailModal(id); loadTripList(); };
     $('#manifestBtn', body).onclick = function () { manifestModal(t, orders, function () { tripDetailModal(id); }); };
