@@ -1107,6 +1107,9 @@ function templateForm(t) {
 /* ====================== OPERATION: PERJALANAN ====================== */
 var tripFilter = null;
 
+/** Seatruck: default hanya perjalanan yang sudah ada isinya (order aktif > 0). */
+function onlyFilled() { return S.user.role !== 'operation' && tripFilter.only_filled !== '0'; }
+
 function viewTrips() {
   if (!tripFilter) tripFilter = { from: today(), to: addDays(today(), 7), order_type_id: '' };
   loadMasters().then(function () {
@@ -1116,6 +1119,8 @@ function viewTrips() {
       '<form class="toolbar" id="tfForm"><label>Dari<input type="date" name="from" value="' + tripFilter.from + '"></label>' +
       '<label>Sampai<input type="date" name="to" value="' + tripFilter.to + '"></label>' +
       '<label>Jenis<select name="order_type_id">' + optionList(S.orderTypes, 'id', function (x) { return x.name; }, tripFilter.order_type_id, 'Semua') + '</select></label>' +
+      (S.user.role === 'operation' ? '' : '<label>Tampilkan<select name="only_filled"><option value="1"' + (onlyFilled() ? ' selected' : '') + '>Yang ada isinya</option>' +
+        '<option value="0"' + (onlyFilled() ? '' : ' selected') + '>Semua perjalanan</option></select></label>') +
       '<button class="btn" type="submit">Tampilkan</button></form><div id="tripList"></div>');
     if ($('#addTrip', m)) $('#addTrip', m).onclick = function () { tripForm(null); };
     $('#tfForm', m).addEventListener('submit', function (e) {
@@ -1146,6 +1151,8 @@ function loadTripList() {
   source.then(function (trips) {
     var el = $('#tripList');
     if (!el) return;
+    var filled = onlyFilled();
+    if (filled) trips = trips.filter(function (t) { return t.booked > 0; });
     el.innerHTML = '<div class="card table-wrap"><table><thead><tr><th>Berangkat</th><th>Rute / Jenis</th><th>Terisi</th><th>Masa order</th><th>Status / Mode</th><th></th></tr></thead><tbody>' +
       (trips.length ? trips.map(function (t) {
         var cancelled = t.status === 'CANCELLED';
@@ -1156,7 +1163,7 @@ function loadTripList() {
           '</div></td><td class="actions"><button class="btn small primary" data-detail="' + esc(t.id) + '">' + icon('list') + ' Detail</button>' +
           (cancelled || S.user.role !== 'operation' ? '' : '<button class="btn small icon-only" title="Edit perjalanan" data-edit="' + esc(t.id) + '">' + icon('edit') + '</button><button class="btn small icon-only" title="Tambah slot" data-slot="' + esc(t.id) +
             '">' + icon('seat') + '</button><button class="btn small danger icon-only" title="Batalkan perjalanan" data-cancel="' + esc(t.id) + '">' + icon('x') + '</button>') + '</td></tr>';
-      }).join('') : '<tr><td colspan="6">' + emptyBox('ship', 'Tidak ada perjalanan pada rentang ini.') + '</td></tr>') + '</tbody></table></div>';
+      }).join('') : '<tr><td colspan="6">' + emptyBox('ship', filled ? 'Belum ada perjalanan yang berisi order pada rentang ini. Pilih "Semua perjalanan" untuk melihat semuanya.' : 'Tidak ada perjalanan pada rentang ini.') + '</td></tr>') + '</tbody></table></div>';
     decorate(el);
     if (!S.quiet) animateIn(el);
     var byId = {}; trips.forEach(function (t) { byId[t.id] = t; });
