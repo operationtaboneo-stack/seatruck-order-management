@@ -42,6 +42,12 @@ function bootstrap_(user) {
     b.notifications = listNotifications_(user);
     b.unread = unreadCount_(user);
   } else if (user.role === 'seatruck') {
+    // Menu "Semua Order" (read-only): perjalanan + order dimuat di bundle agar tanpa loading
+    b.range = { from: addDays_(today, -BOOT_TRIP_PAST_DAYS), to: addDays_(today, BOOT_TRIP_AHEAD_DAYS) };
+    b.trips = listTrips_(b.range);
+    var tids = {};
+    b.trips.forEach(function (t) { tids[t.id] = true; });
+    b.trip_orders = ordersViewByTrip_(tids);
     b.tasks = myTasks_(user, {});
     b.notifications = listNotifications_(user);
     b.unread = unreadCount_(user);
