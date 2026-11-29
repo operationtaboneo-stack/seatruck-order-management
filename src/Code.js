@@ -18,7 +18,8 @@ function doGet() {
 var POST_FNS_ = {
   api: function (a) { return api(a[0], a[1], a[2]); },
   apiLogin: function (a) { return apiLogin(a[0], a[1]); },
-  apiLogout: function (a) { return apiLogout(a[0]); }
+  apiLogout: function (a) { return apiLogout(a[0]); },
+  verifyTicket: function (a) { return verifyTicket_(a[0]); } // publik: verifikasi tiket dari QR (tanpa login)
 };
 
 function doPost(e) {

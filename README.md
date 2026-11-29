@@ -158,6 +158,7 @@ Isian order: **nama penumpang/barang** + field dinamis sesuai jenis (teks/angka/
 
 ### Tiket order
 - Customer bisa membuka **Tiket** untuk setiap order *confirmed* (menu Order Saya, klik order di dashboard, atau otomatis setelah order berhasil) dan mengunduhnya sebagai **PDF** atau **PNG**.
+- **QR tiket membuka halaman verifikasi** (`?tiket=ID.TOKEN` di alamat GitHub Pages, tanpa login): petugas yang memindai langsung melihat **TIKET VALID / DIBATALKAN / SUDAH BERANGKAT / TIDAK VALID** beserta rute, jadwal, nama, dan fleet. Token 10 karakter (SHA-256 dengan rahasia di Script Property `TICKET_SECRET`, dibuat otomatis) mencegah orang menebak tiket orang lain. Ini membutuhkan **deploy server** (`push.bat` + New version). Tiket yang diunduh sebelum fitur ini masih berisi QR teks lama: unduh ulang.
 - Tiket berisi rute, tanggal & jam berangkat, jenis, nama penumpang/barang, field tambahan, fleet, kode tiket (= ID order) dan QR. QR memakai pustaka `qrcode-generator` dari cdnjs; bila gagal dimuat, tiket tetap dibuat tanpa QR.
 
 ## Catatan

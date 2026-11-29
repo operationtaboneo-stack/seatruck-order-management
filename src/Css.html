@@ -950,6 +950,49 @@
   .empty-ill::after { content: ""; position: absolute; left: -50%; bottom: 0; width: 200%; height: 30px; animation: waveMove 5s linear infinite;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 30' preserveAspectRatio='none'%3E%3Cpath d='M0 12c15-8 30 8 45 0s30-8 45 0 30 8 30 0v18H0z' fill='%237fd1a1' fill-opacity='.55'/%3E%3C/svg%3E") repeat-x 0 0 / 50% 100%; }
 
+  /* halaman verifikasi tiket (dari QR) */
+  .verify { min-height: 100vh; display: flex; justify-content: center; padding: 18px 14px 40px; position: relative; overflow: hidden; isolation: isolate;
+    background: radial-gradient(120% 60% at 50% 0%, #cdeedc 0%, #e9f4ee 45%, var(--bg) 100%); }
+  .verify::before { content: ""; position: absolute; width: 520px; height: 520px; left: 50%; top: -260px; margin-left: -260px; border-radius: 50%; z-index: -1;
+    background: radial-gradient(circle, rgba(79, 174, 120, .35), transparent 65%); animation: glow 7s ease-in-out infinite; }
+  .vf-wrap { width: 100%; max-width: 480px; }
+  .vf-head { display: flex; align-items: center; justify-content: space-between; margin: 6px 4px 18px; }
+  .vf-head .logo { font-size: 18px; } .vf-head .logo-mark, .vf-head .logo-mark svg { width: 32px; height: 32px; }
+  .vf-tag { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--g700); background: rgba(255, 255, 255, .8); border: 1px solid rgba(47, 143, 91, .2); border-radius: 999px; padding: 5px 12px; }
+  .vf-in > * { animation: rise .6s var(--ease) backwards; }
+  .vf-in > *:nth-child(2) { animation-delay: .12s; } .vf-in > *:nth-child(3) { animation-delay: .24s; }
+  .vf-status { text-align: center; border-radius: 28px; padding: 26px 20px 22px; margin-bottom: 14px; color: #fff; position: relative; overflow: hidden; box-shadow: var(--shadow-lg);
+    background: linear-gradient(150deg, #2f8f5b, #0f3d2a); }
+  .vf-status.bad { background: linear-gradient(150deg, #f0686c, #a3262b); }
+  .vf-status.gray { background: linear-gradient(150deg, #8a958e, #4f5a54); }
+  .vf-status.warn { background: linear-gradient(150deg, #f5a524, #b26a00); }
+  .vf-status h2 { margin: 14px 0 4px; font-size: 26px; letter-spacing: .02em; font-weight: 800; }
+  .vf-status p { margin: 0; opacity: .9; font-size: 14px; }
+  .vf-badge { width: 84px; height: 84px; margin: 0 auto; border-radius: 50%; background: #fff; display: grid; place-items: center; position: relative; color: var(--g700); animation: popIn .6s var(--ease); }
+  .vf-status.bad .vf-badge { color: var(--danger); } .vf-status.gray .vf-badge { color: #5f6b64; } .vf-status.warn .vf-badge { color: var(--warn); }
+  .vf-badge .ico { width: 44px; height: 44px; stroke-width: 2.4; }
+  .vf-badge .ico path { stroke-dasharray: 60; stroke-dashoffset: 60; animation: drawCheck .7s .3s ease forwards; }
+  @keyframes drawCheck { to { stroke-dashoffset: 0; } }
+  .vf-ring { position: absolute; inset: -4px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .6); animation: ringPulse 2.4s ease-out infinite; }
+  .vf-ring.r2 { animation-delay: 1.2s; }
+  .vf-card { position: relative; overflow: hidden; isolation: isolate; background: #fff; border-radius: 26px; padding: 20px 20px 22px; box-shadow: var(--shadow-lg); }
+  .vf-card .deco-wave { height: 34px; }
+  .vf-route { font-size: 18px; margin-bottom: 14px; }
+  .vf-row { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+  .vf-pass small { display: block; font-size: 10px; font-weight: 800; letter-spacing: .06em; color: var(--muted); }
+  .vf-pass b { font-size: 22px; letter-spacing: -.02em; word-break: break-word; }
+  .vf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .vf-kv { background: var(--panel); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+  .vf-kv span { display: block; font-size: 10.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .vf-kv b { font-size: 14px; word-break: break-word; }
+  .vf-code { margin-top: 14px; padding-top: 14px; border-top: 2px dashed #dbe4de; text-align: center; }
+  .vf-code span { display: block; font-size: 10px; font-weight: 800; letter-spacing: .08em; color: var(--muted); }
+  .vf-code b { font-size: 20px; letter-spacing: .04em; color: var(--g800); }
+  .vf-foot { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 16px 0 10px; font-size: 12.5px; color: var(--muted); }
+  .vf-foot .ico { width: 15px; height: 15px; }
+  .vf-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  body.verify-mode { background: #e9f4ee; }
+
   /* login: gelembung */
   .bubbles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .bubbles i { position: absolute; bottom: -30px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .08); animation: bubbleUp linear infinite; }

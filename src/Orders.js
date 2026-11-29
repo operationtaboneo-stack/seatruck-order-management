@@ -133,9 +133,58 @@ function myOrders_(user) {
       v.type_label = maps.types[t.order_type_id] || '-';
       v.trip_status = t.status || '';
       v.can_cancel = o.status === ORDER_STATUS.CONFIRMED && t.depart_at && now < parseDT_(t.depart_at);
+      v.ticket_token = ticketToken_(o.id);
       return v;
     })
     .sort(function (a, b) { return b.created_at.localeCompare(a.created_at); });
+}
+
+/* ============================ TIKET ============================ */
+
+/** Token verifikasi tiket: SHA-256(rahasia + id), 10 heksa pertama. Rahasia = Script Property TICKET_SECRET (dibuat otomatis). */
+function ticketToken_(orderId) {
+  var props = PropertiesService.getScriptProperties();
+  var secret = props.getProperty('TICKET_SECRET');
+  if (!secret) {
+    secret = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('TICKET_SECRET', secret);
+  }
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, secret + '|' + orderId, Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { return ('0' + ((b < 0 ? b + 256 : b)).toString(16)).slice(-2); }).join('').slice(0, 10);
+}
+
+/**
+ * Verifikasi tiket dari kode QR "ID.TOKEN" (publik, tanpa login). Hanya mengembalikan data terbatas.
+ * status: VALID | SUDAH_BERANGKAT | DIBATALKAN | PERJALANAN_DIBATALKAN
+ */
+function verifyTicket_(code) {
+  var m = String(code || '').trim().match(/^([A-Za-z0-9-]{4,40})\.([0-9a-f]{10})$/);
+  if (!m) return { ok: false, error: 'Kode tiket tidak valid.' };
+  var o = dbFind_('Orders', m[1]);
+  if (!o || ticketToken_(o.id) !== m[2]) return { ok: false, error: 'Tiket tidak ditemukan atau kode tidak valid.' };
+  var trip = dbFind_('Trips', o.trip_id) || {};
+  var maps = lookupMaps_();
+  var owner = o.customer_id ? dbFind_('Users', o.customer_id) : null;
+  var status;
+  if (trip.status === TRIP_STATUS.CANCELLED || o.status === ORDER_STATUS.CANCELLED_TRIP) status = 'PERJALANAN_DIBATALKAN';
+  else if (o.status !== ORDER_STATUS.CONFIRMED) status = 'DIBATALKAN';
+  else if (trip.depart_at && new Date() >= parseDT_(trip.depart_at)) status = 'SUDAH_BERANGKAT';
+  else status = 'VALID';
+  return {
+    ok: true,
+    data: {
+      id: o.id,
+      status: status,
+      item_name: o.item_name,
+      route_label: maps.routes[trip.route_id] || '-',
+      type_label: maps.types[trip.order_type_id] || '-',
+      depart_at: trip.depart_at || '',
+      fleet: owner ? owner.display_name : 'Walk-in',
+      extra: parseExtra_(o.extra_json),
+      created_at: o.created_at,
+      server_time: Date.now()
+    }
+  };
 }
 
 /** Operation menambah penumpang manual (nama bebas). Ditolak jika slot penuh. */

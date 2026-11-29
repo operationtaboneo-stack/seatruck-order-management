@@ -1463,6 +1463,9 @@ function tkDate(s) {
 }
 
 var TK_W = 1040, TK_H = 460;
+/** Alamat dasar halaman verifikasi tiket (isi QR). Di GitHub Pages memakai alamatnya sendiri. */
+var PAGE_URL = /github\.io$/.test(location.hostname) ? location.origin + location.pathname : 'https://operationtaboneo-stack.github.io/seatruck-order-management/';
+function ticketUrl(o) { return PAGE_URL + '?tiket=' + encodeURIComponent(o.id + '.' + (o.ticket_token || '')); }
 /** Gambar tiket boarding pass ke canvas (skala 2x). */
 function renderTicket(o) {
   var fonts = (document.fonts && document.fonts.load)
@@ -1569,7 +1572,7 @@ function renderTicket(o) {
     if (hasQr) {
       try {
         var qr = window.qrcode(0, 'M');
-        qr.addData('SEATRUCK|' + o.id + '|' + dep + '|' + (o.item_name || ''));
+        qr.addData(ticketUrl(o));
         qr.make();
         var n = qr.getModuleCount(), cell = qs / n;
         c.fillStyle = G9;
@@ -1588,7 +1591,7 @@ function renderTicket(o) {
     }
     c.fillStyle = TXT; c.fillText(tkFit(c, o.id, 230, 20, 12, 800), cx, 338);
     c.fillStyle = MUT; c.font = tkFont(500, 11);
-    c.fillText('Dibuat ' + String(o.created_at || '').slice(0, 16) + ' WITA', cx, 362);
+    c.fillStyle = G7; c.font = tkFont(700, 11.5); c.fillText('Pindai QR untuk verifikasi tiket', cx, 362);
     c.fillStyle = G7; c.font = tkFont(700, 12);
     c.fillText(tkFit(c, (o.route_label || '') , 230, 12, 9, 700), cx, 392);
     c.fillStyle = MUT; c.font = tkFont(600, 11);
@@ -1849,7 +1852,7 @@ function ticketModal(o, fresh) {
   if (!o) return;
   var body = openModal(fresh ? 'Order berhasil! Ini tiket Anda' : 'Tiket ' + o.id,
     '<div class="ticket-preview"><div class="ticket-loading skeleton"></div></div>' +
-    '<p class="muted ticket-hint">' + icon('image') + ' Di HP, tekan lama gambar tiket untuk menyimpannya ke galeri.</p>' +
+    '<p class="muted ticket-hint">' + icon('image') + ' Di HP, tekan lama gambar tiket untuk menyimpannya ke galeri. QR dapat dipindai petugas untuk memverifikasi tiket.</p>' +
     '<div class="form-actions"><button type="button" class="btn" data-close>Tutup</button>' +
     '<button type="button" class="btn" id="tkPng" disabled>' + icon('image') + ' Unduh PNG</button>' +
     '<button type="button" class="btn primary" id="tkPdf" disabled>' + icon('download') + ' Unduh PDF</button></div>', { wide: true, noFocus: true });
@@ -3000,10 +3003,68 @@ var VIEWS = {
 };
 
 /* ----------------------------- boot ----------------------------- */
+/* ====================== VERIFIKASI TIKET (dari QR, tanpa login) ====================== */
+var VERIFY_META = {
+  VALID: { cls: 'ok', icon: 'check', title: 'TIKET VALID', sub: 'Tiket sah dan dapat digunakan.' },
+  SUDAH_BERANGKAT: { cls: 'gray', icon: 'clock', title: 'SUDAH BERANGKAT', sub: 'Perjalanan untuk tiket ini sudah berangkat.' },
+  DIBATALKAN: { cls: 'bad', icon: 'x', title: 'TIKET DIBATALKAN', sub: 'Order ini sudah dibatalkan dan tidak berlaku.' },
+  PERJALANAN_DIBATALKAN: { cls: 'bad', icon: 'x', title: 'PERJALANAN DIBATALKAN', sub: 'Perjalanan untuk tiket ini dibatalkan oleh operation.' },
+  INVALID: { cls: 'warn', icon: 'alert', title: 'TIDAK VALID', sub: 'Tiket tidak ditemukan atau kode tidak sah.' },
+  ERROR: { cls: 'warn', icon: 'alert', title: 'GAGAL MEMUAT', sub: 'Tidak dapat menghubungi server.' }
+};
+
+function showVerify(code) {
+  $('#loginView').classList.add('hidden');
+  $('#appView').classList.add('hidden');
+  var v = $('#verifyView');
+  v.classList.remove('hidden');
+  document.body.classList.add('verify-mode');
+  var run = function () {
+    $('#verifyBody').innerHTML = '<div class="vf-load"><div class="skeleton" style="height:120px"></div><div class="skeleton" style="height:200px;margin-top:14px"></div></div>';
+    serverCall('verifyTicket', [code]).then(function (res) {
+      renderVerify(res && res.ok ? res.data : null, res && !res.ok ? res.error : '');
+    }, function (err) { renderVerify(null, err.message, true); });
+  };
+  v.querySelector('#vfReload').onclick = run;
+  v.querySelector('#vfLogin').onclick = function () {
+    history.replaceState(null, '', PAGE_URL === location.origin + location.pathname ? location.pathname : location.href.split('?')[0]);
+    document.body.classList.remove('verify-mode'); v.classList.add('hidden');
+    var tok = load('seatruck_token');
+    if (!tok) showLogin(); else location.reload();
+  };
+  fillIcons(v);
+  run();
+}
+
+function renderVerify(d, err, netErr) {
+  var key = d ? d.status : (netErr ? 'ERROR' : 'INVALID');
+  var meta = VERIFY_META[key] || VERIFY_META.INVALID;
+  var w = witaDate(nowMs());
+  var stamp = pad2(w.getUTCHours()) + ':' + pad2(w.getUTCMinutes()) + ':' + pad2(w.getUTCSeconds());
+  var html = '<div class="vf-status ' + meta.cls + '"><div class="vf-badge"><span class="vf-ring"></span><span class="vf-ring r2"></span>' + icon(meta.icon) + '</div>' +
+    '<h2>' + meta.title + '</h2><p>' + esc(d ? meta.sub : (err || meta.sub)) + '</p></div>';
+  if (d) {
+    var ex = Object.keys(d.extra || {}).map(function (k) { return '<div class="vf-kv"><span>' + esc(k) + '</span><b>' + esc(d.extra[k]) + '</b></div>'; }).join('');
+    html += '<div class="vf-card">' + waveSvg('deco-wave') + waveSvg('deco-wave w2') +
+      '<div class="vf-route">' + routeAnim(d.route_label) + '</div>' +
+      '<div class="vf-row">' + dateTile(d.depart_at.slice(0, 10), d.depart_at.slice(11, 16)) +
+      '<div class="vf-pass"><small>NAMA PENUMPANG / BARANG</small><b>' + esc(d.item_name) + '</b></div></div>' +
+      '<div class="vf-grid"><div class="vf-kv"><span>Jenis order</span><b>' + esc(d.type_label) + '</b></div>' +
+      '<div class="vf-kv"><span>Fleet</span><b>' + esc(d.fleet) + '</b></div>' + ex + '</div>' +
+      '<div class="vf-code"><span>KODE TIKET</span><b>' + esc(d.id) + '</b></div></div>';
+  }
+  html += '<div class="vf-foot">' + icon('clock') + ' Diverifikasi ' + stamp + ' WITA</div>';
+  $('#verifyBody').innerHTML = html;
+  $('#verifyBody').className = 'vf-body vf-in';
+  fillIcons($('#verifyBody'));
+}
+
 (function boot() {
   fillIcons(document);
   tickSideClock();
   setInterval(function () { tickSideClock(); tickUntil(); }, 1000);
+  var tkParam = (location.search.match(/[?&]tiket=([^&]+)/) || [])[1];
+  if (tkParam) return showVerify(decodeURIComponent(tkParam));
   var t = load('seatruck_token');
   if (!t) return showLogin();
   S.token = t;

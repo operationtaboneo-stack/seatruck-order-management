@@ -11,6 +11,16 @@
   <?!= include('Css'); ?>
 </head>
 <body>
+  <!-- Verifikasi tiket (dibuka dari QR, tanpa login) -->
+  <section id="verifyView" class="verify hidden">
+    <div class="vf-wrap">
+      <div class="vf-head"><div class="logo"><span class="logo-mark" data-icon="logo"></span><span>Seatruck<b>Order</b></span></div><span class="vf-tag">Verifikasi Tiket</span></div>
+      <div id="verifyBody" class="vf-body"></div>
+      <div class="vf-actions"><button class="btn" id="vfReload" type="button"><span data-icon="refresh"></span> Muat ulang</button>
+        <button class="btn primary" id="vfLogin" type="button">Masuk ke aplikasi <span data-icon="arrow"></span></button></div>
+    </div>
+  </section>
+
   <!-- Login -->
   <section id="loginView" class="login hidden">
     <div class="login-panel">
