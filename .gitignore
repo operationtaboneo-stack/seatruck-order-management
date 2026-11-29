@@ -1,0 +1,18 @@
+# Kredensial login clasp: JANGAN pernah di-commit
+.clasprc.json
+**/.clasprc.json
+
+# Lingkungan & dependensi lokal
+.env
+.env.*
+node_modules/
+*.log
+
+# File sistem operasi
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Pengaturan editor
+.vscode/
+.idea/

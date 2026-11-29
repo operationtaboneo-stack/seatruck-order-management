@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seatruck Order Management</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <?!= include('Css'); ?>
+</head>
+<body>
+  <!-- Login -->
+  <section id="loginView" class="login hidden">
+    <div class="login-panel">
+      <form id="loginForm" class="login-card">
+        <div class="logo"><span class="logo-mark" data-icon="logo"></span><span>Seatruck<b>Order</b></span></div>
+        <h1>Selamat datang kembali</h1>
+        <p class="muted">Masuk dengan akun yang diberikan admin untuk mengatur order seatruck.</p>
+        <label>Username<input name="username" autocomplete="username" required></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn primary block lg" type="submit">Masuk <span data-icon="arrow"></span></button>
+        <p id="loginError" class="error"></p>
+        <p class="login-foot muted">Semua waktu memakai WITA (Asia/Makassar).</p>
+      </form>
+    </div>
+    <div class="login-art" aria-hidden="true">
+      <div class="sun"></div>
+      <div class="art-copy">
+        <span class="art-tag">Seatruck Order Management</span>
+        <h2>Jadwal, slot, dan order seatruck dalam satu tempat.</h2>
+        <p>Pantau perjalanan, war order, dan manifest penumpang secara real-time.</p>
+      </div>
+      <div class="float-chip c1"><span class="dot"></span>Slot terisi <b>18 / 20</b></div>
+      <div class="float-chip c2"><span class="dot war"></span>War dibuka <b>12:00 WITA</b></div>
+      <div class="ship">
+        <svg viewBox="0 0 220 120" fill="none">
+          <path d="M70 18h52l14 28H62z" fill="#e8f7ee"/>
+          <rect x="78" y="26" width="10" height="9" rx="2" fill="#1b5e3b"/>
+          <rect x="94" y="26" width="10" height="9" rx="2" fill="#1b5e3b"/>
+          <rect x="110" y="26" width="10" height="9" rx="2" fill="#1b5e3b"/>
+          <rect x="96" y="2" width="9" height="18" rx="2" fill="#7fd1a1"/>
+          <path d="M18 50h184l-22 40H40z" fill="#ffffff"/>
+          <path d="M28 66h166" stroke="#2f8f5b" stroke-width="5"/>
+          <rect x="54" y="38" width="36" height="14" rx="3" fill="#f5a524"/>
+          <rect x="96" y="38" width="36" height="14" rx="3" fill="#7fd1a1"/>
+          <rect x="138" y="38" width="36" height="14" rx="3" fill="#e5484d"/>
+        </svg>
+      </div>
+      <div class="waves">
+        <svg class="wave w1" viewBox="0 0 1200 120" preserveAspectRatio="none"><path d="M0 60 C150 20 300 100 450 60 S750 20 900 60 S1050 100 1200 60 V120 H0z"/></svg>
+        <svg class="wave w2" viewBox="0 0 1200 120" preserveAspectRatio="none"><path d="M0 70 C150 110 300 30 450 70 S750 110 900 70 S1050 30 1200 70 V120 H0z"/></svg>
+        <svg class="wave w3" viewBox="0 0 1200 120" preserveAspectRatio="none"><path d="M0 80 C200 50 400 110 600 80 S1000 50 1200 80 V120 H0z"/></svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- Aplikasi -->
+  <section id="appView" class="app hidden">
+    <aside id="sidebar" class="sidebar">
+      <div class="logo"><span class="logo-mark" data-icon="logo"></span><span>Seatruck<b>Order</b></span></div>
+      <div class="side-label">MENU</div>
+      <nav id="nav" class="nav"></nav>
+      <div class="side-label">GENERAL</div>
+      <div class="nav">
+        <a id="pwBtn"><span data-icon="key"></span>Ganti Password</a>
+        <a id="logoutBtn"><span data-icon="logout"></span>Keluar</a>
+      </div>
+      <div class="side-promo">
+        <svg class="promo-lines" viewBox="0 0 200 160" fill="none" aria-hidden="true">
+          <path d="M-20 140C40 60 120 160 220 40"/><path d="M-20 120C40 40 120 140 220 20"/><path d="M-20 160C40 80 120 180 220 60"/>
+        </svg>
+        <span class="promo-icon" data-icon="clock"></span>
+        <div class="promo-title">Waktu WITA</div>
+        <div id="sideClock" class="promo-clock">--:--:--</div>
+        <div id="sideDate" class="promo-date"></div>
+      </div>
+    </aside>
+    <div id="sideOverlay" class="side-overlay"></div>
+
+    <div class="app-main">
+      <header class="appbar">
+        <button id="menuBtn" class="icon-btn round menu-btn" title="Menu"><span data-icon="menu"></span></button>
+        <button id="searchBtn" class="search" type="button"><span data-icon="search"></span><span class="search-text">Cari menu…</span><kbd>Ctrl K</kbd></button>
+        <div class="appbar-right">
+          <button id="bellBtn" class="icon-btn round hidden" title="Notifikasi"><span data-icon="bell"></span><span id="bellBadge" class="badge hidden">0</span></button>
+          <div class="user-chip">
+            <div id="avatar" class="avatar">?</div>
+            <div class="user-meta"><div id="userName" class="user-name"></div><div id="userRole" class="user-role"></div></div>
+          </div>
+        </div>
+      </header>
+      <main id="main" class="main"></main>
+    </div>
+  </section>
+
+  <!-- Modal -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head"><h3 id="modalTitle"></h3><button class="icon-btn round" data-close><span data-icon="x"></span></button></div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Command palette -->
+  <div id="palette" class="palette hidden">
+    <div class="palette-box">
+      <div class="palette-input"><span data-icon="search"></span><input id="paletteInput" placeholder="Cari menu…" autocomplete="off"><kbd>Esc</kbd></div>
+      <div id="paletteList" class="palette-list"></div>
+    </div>
+  </div>
+
+  <div id="printArea"></div>
+  <div id="toast" class="toast hidden"></div>
+  <div id="loading" class="loading hidden"><div class="loading-bar"></div><div class="loading-pill"><span></span><span></span><span></span>Memproses</div></div>
+
+  <?!= include('Script'); ?>
+</body>
+</html>

@@ -1,0 +1,3 @@
+# Normalisasi akhir baris di repo; file .bat tetap CRLF agar berjalan normal di Windows.
+* text=auto eol=lf
+*.bat text eol=crlf
