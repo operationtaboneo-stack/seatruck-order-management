@@ -1394,8 +1394,11 @@ function openOrderForTrip(t, after) {
 /* ====================== CUSTOMER: ORDER SAYA ====================== */
 function viewMyOrders() {
   cached('my_orders').then(function (orders) {
+    var dsent = ((S.data && S.data.my_deliveries) || {}).sent || [];
     var m = setMain(
       '<div class="section-title"><h2>Order Saya</h2><button class="btn primary" id="goSched">' + icon('plus') + ' Buat Order</button></div>' +
+      tabsHTML('moTabs', [['tiket', 'Tiket Seatruck', orders.length], ['site', 'Pengantaran di Site', dsent.length]], moTab) +
+      '<div id="moSite"' + (moTab === 'site' ? '' : ' hidden') + '></div><div id="moTiket"' + (moTab === 'tiket' ? '' : ' hidden') + '>' +
       (orders.length ? '<div class="ticket-list">' + orders.map(function (o) {
         var ex = extraText(o.extra);
         return '<div class="ticket-row' + (o.status === 'CONFIRMED' ? '' : ' dim') + '"><span class="tr-cut"></span>' +
@@ -1407,9 +1410,18 @@ function viewMyOrders() {
           '<div class="tr-side">' + pill(o.status, ORDER_LABEL[o.status]) + '<div class="actions">' +
           (o.status === 'CONFIRMED' ? '<button class="btn small primary shine" data-ticket="' + esc(o.id) + '">' + icon('ticket') + ' Tiket</button>' : '') +
           (o.can_cancel ? '<button class="btn small danger" data-cancel="' + esc(o.id) + '">' + icon('x') + ' Batalkan</button>' : '') + '</div></div></div>';
-      }).join('') + '</div>' : '<div class="card">' + emptyBox('ticket', 'Belum ada order. Pilih jadwal lalu buat order pertama Anda.') + '</div>'));
+      }).join('') + '</div>' : '<div class="card">' + emptyBox('ticket', 'Belum ada order. Pilih jadwal lalu buat order pertama Anda.') + '</div>') + '</div>');
     $('#goSched', m).onclick = function () { go('schedule'); };
-    $all('[data-cancel]', m).forEach(function (b) {
+    var showSite = function () {
+      renderDlvCards($('#moSite', m), dsent, true, 'Belum ada pengajuan pengantaran di site. Buka menu Pengantaran untuk mengajukan.', 'send', viewMyOrders);
+    };
+    showSite();
+    bindTabs($('#moTabs', m), function (k) {
+      moTab = k;
+      $('#moSite', m).hidden = k !== 'site';
+      $('#moTiket', m).hidden = k !== 'tiket';
+    });
+    $all('[data-cancel]', $('#moTiket', m)).forEach(function (b) {
       b.onclick = function () {
         if (!confirm('Batalkan order ini? Slot akan dilepas untuk customer lain.')) return;
         call('cancelMyOrder', { id: b.dataset.cancel }).then(function () { toast('Order dibatalkan.'); viewMyOrders(); });
@@ -2273,6 +2285,7 @@ function renderSeatruckDashboard(d) {
 var dlvTab = 'sessions';
 var dlvFilter = null;
 var cdTab = 'sent';
+var moTab = 'tiket';
 var taskDate = null;
 var DLV_LIVE = ['PENDING_APPROVAL', 'REQUESTED', 'ASSIGNED'];
 
@@ -2827,6 +2840,9 @@ function viewCustomerDelivery() {
   var incOpen = inc.filter(function (d) { return d.status === 'ASSIGNED' || d.status === 'PICKED_UP'; }).length;
   var m = setMain(
     '<div class="section-title"><h2>Pengantaran di Site</h2><div><button class="btn danger" id="cdUrgent">' + icon('bolt') + ' Kirim Mendadak</button></div></div>' +
+    tabsHTML('cdTabs', [['sent', 'Kiriman Saya', sent.length], ['incoming', 'Masuk untuk Saya', incOpen, 'urgent']], cdTab) +
+    '<div id="cdBody" style="margin-bottom:18px"></div>' +
+    '<div class="section-title"><h2>Ajukan Pengantaran</h2></div>' +
     '<div class="sess-strip">' +
     sessions.map(function (s) {
       return '<div class="trip-card sess-open deco-card s-DIBUKA">' + cardDecor('pin') +
@@ -2840,9 +2856,7 @@ function viewCustomerDelivery() {
     '<div class="trip-card urgent-cta deco-card">' + cardDecor('bolt', true) + '<span class="uc-ico">' + icon('bolt') + '</span><b>Butuh kirim hari ini?</b>' +
     '<p>' + (sessions.length ? 'Di luar jadwal sesi, ajukan pengiriman mendadak. Operation akan meninjau secepatnya.'
       : 'Belum ada sesi yang dibuka. Untuk kebutuhan hari ini, ajukan pengiriman mendadak.') + '</p>' +
-    '<button class="btn" id="cdUrgent2">' + icon('bolt') + ' Kirim Mendadak</button></div></div>' +
-    tabsHTML('cdTabs', [['sent', 'Kiriman Saya', sent.length], ['incoming', 'Masuk untuk Saya', incOpen, 'urgent']], cdTab) +
-    '<div id="cdBody"></div>');
+    '<button class="btn" id="cdUrgent2">' + icon('bolt') + ' Kirim Mendadak</button></div></div>');
   tickUntil();
   var bySess = {};
   sessions.forEach(function (s) { bySess[s.id] = s; });
@@ -2856,9 +2870,15 @@ function renderCdList() {
   var el = $('#cdBody');
   if (!el) return;
   var md = (S.data && S.data.my_deliveries) || {};
-  var list = (cdTab === 'sent' ? md.sent : md.incoming) || [];
+  renderDlvCards(el, (cdTab === 'sent' ? md.sent : md.incoming) || [], cdTab === 'sent',
+    cdTab === 'sent' ? 'Belum ada kiriman. Ajukan pengantaran saat sesi dibuka.' : 'Belum ada kiriman barang atau orang untuk Anda.',
+    cdTab === 'sent' ? 'send' : 'inbox', viewCustomerDelivery);
+}
+
+/** Daftar kartu pengantaran (dipakai di menu Pengantaran & Order Saya). */
+function renderDlvCards(el, list, isSent, emptyText, emptyIcon, refresh) {
   el.innerHTML = list.length ? '<div class="dlv-list">' + list.map(function (d) {
-    var canCancel = cdTab === 'sent' && DLV_LIVE.indexOf(d.status) >= 0;
+    var canCancel = isSent && DLV_LIVE.indexOf(d.status) >= 0;
     return '<div class="dlv-card s-' + esc(d.status) + '"><div class="dlv-top"><div class="dlv-ico">' + icon(d.status === 'PICKED_UP' ? 'truck' : K(d).icon) + '</div>' +
       '<div class="dlv-main"><div class="dlv-title">' + esc(d.item_name) + (d.qty ? ' <span class="muted">· ' + esc(d.qty) + '</span>' : '') + '</div>' +
       '<div class="dlv-sub">' + esc(d.site_label) + ' · ' + esc(fmtDate(d.date)) + (d.seatruck_label ? ' · ' + esc(d.seatruck_label) : '') + '</div></div>' +
@@ -2868,13 +2888,12 @@ function renderCdList() {
       (d.note ? '<div class="tk-note">' + esc(d.note) + '</div>' : '') +
       (canCancel ? '<div class="dlv-actions"><button class="btn small danger" data-cancel="' + esc(d.id) + '">Batalkan</button></div>' : '') + '</div>';
   }).join('') + '</div>'
-    : '<div class="card empty"><div class="empty-ill">' + icon(cdTab === 'sent' ? 'send' : 'inbox') + '</div>' +
-      (cdTab === 'sent' ? 'Belum ada kiriman. Ajukan pengantaran saat sesi dibuka.' : 'Belum ada kiriman barang atau orang untuk Anda.') + '</div>';
+    : '<div class="card empty"><div class="empty-ill">' + icon(emptyIcon) + '</div>' + emptyText + '</div>';
   if (!S.quiet) animateIn(el);
   $all('[data-cancel]', el).forEach(function (b) {
     b.onclick = function () {
       if (!confirm('Batalkan pengantaran ini?')) return;
-      call('cancelMyDelivery', { id: b.dataset.cancel }).then(function () { toast('Pengantaran dibatalkan.'); viewCustomerDelivery(); });
+      call('cancelMyDelivery', { id: b.dataset.cancel }).then(function () { toast('Pengantaran dibatalkan.'); refresh(); });
     };
   });
 }
