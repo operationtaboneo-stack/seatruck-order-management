@@ -84,7 +84,7 @@ var ACTIONS_ = {
   // ---- customer ----
   customerTrips: { roles: ['customer'], fn: function (u, p) { return customerTrips_(u, p); } },
   createOrder: { roles: ['customer'], write: true, fn: function (u, p) { return createOrder_(u, p); } },
-  myOrders: { roles: ['customer'], fn: function (u) { return myOrders_(u); } },
+  myOrders: { roles: ['customer', 'operation'], fn: function (u) { return myOrders_(u); } },
   cancelMyOrder: { roles: ['customer'], write: true, fn: function (u, p) { return cancelMyOrder_(u, p); } },
   notifications: { roles: NOTIF_ROLES_, fn: function (u) { return listNotifications_(u); } },
   unreadCount: { roles: NOTIF_ROLES_, fn: function (u) { return unreadCount_(u); } },
@@ -114,7 +114,7 @@ var ACTIONS_ = {
   openDeliverySessions: { roles: ['customer'], fn: function (u) { return openDeliverySessions_(u); } },
   createDeliveryRequest: { roles: ['customer'], write: true, fn: function (u, p) { return createDeliveryRequest_(u, p); } },
   myDeliveries: { roles: ['customer'], fn: function (u) { return myDeliveries_(u); } },
-  cancelMyDelivery: { roles: ['customer'], write: true, fn: function (u, p) { return cancelMyDelivery_(u, p); } },
+  cancelMyDelivery: { roles: ['customer', 'operation'], write: true, fn: function (u, p) { return cancelMyDelivery_(u, p); } },
   myTasks: { roles: ['seatruck'], fn: function (u, p) { return myTasks_(u, p); } },
   markPicked: { roles: ['seatruck'], write: true, fn: function (u, p) { return markPicked_(u, p); } },
   markDelivered: { roles: ['seatruck'], write: true, fn: function (u, p) { return markDelivered_(u, p); } },

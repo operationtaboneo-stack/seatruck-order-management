@@ -123,7 +123,8 @@ function myOrders_(user) {
   var trips = {};
   dbAll_('Trips').forEach(function (t) { trips[t.id] = t; });
   var now = new Date();
-  return dbWhere_('Orders', function (o) { return o.customer_id === user.id; })
+  var byCreator = user.role === 'operation'; // operation: order walk-in yang ia buat sendiri
+  return dbWhere_('Orders', function (o) { return byCreator ? o.created_by === user.id : o.customer_id === user.id; })
     .map(function (o) {
       var t = trips[o.trip_id] || {};
       var v = clean_(o);

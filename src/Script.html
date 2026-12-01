@@ -19,7 +19,7 @@ var FIELD_TYPE_LABEL = { text: 'Teks', number: 'Angka', select: 'Pilihan (dropdo
 
 var NAV = {
   admin: [['dashboard', 'Dashboard'], ['users', 'User'], ['types', 'Jenis Order'], ['routes', 'Rute & Site']],
-  operation: [['dashboard', 'Dashboard'], ['trips', 'Perjalanan'], ['templates', 'Jadwal Rutin'], ['delivery', 'Pengantaran'],
+  operation: [['dashboard', 'Dashboard'], ['trips', 'Perjalanan'], ['myorders', 'Order Saya'], ['templates', 'Jadwal Rutin'], ['delivery', 'Pengantaran'],
     ['routes', 'Rute & Site'], ['notifs', 'Notifikasi']],
   customer: [['dashboard', 'Dashboard'], ['schedule', 'Jadwal'], ['myorders', 'Order Saya'], ['cdelivery', 'Pengantaran'], ['notifs', 'Notifikasi']],
   seatruck: [['dashboard', 'Dashboard'], ['tasks', 'Tugas Antar'], ['trips', 'Semua Order'], ['notifs', 'Notifikasi']]
@@ -1395,8 +1395,9 @@ function openOrderForTrip(t, after) {
 function viewMyOrders() {
   cached('my_orders').then(function (orders) {
     var dsent = ((S.data && S.data.my_deliveries) || {}).sent || [];
+    var isOps = S.user.role === 'operation';
     var m = setMain(
-      '<div class="section-title"><h2>Order Saya</h2><button class="btn primary" id="goSched">' + icon('plus') + ' Buat Order</button></div>' +
+      '<div class="section-title"><h2>Order Saya</h2><button class="btn primary" id="goSched">' + icon('plus') + (isOps ? ' Tambah Pengantaran' : ' Buat Order') + '</button></div>' +
       tabsHTML('moTabs', [['tiket', 'Tiket Seatruck', orders.length], ['site', 'Pengantaran di Site', dsent.length]], moTab) +
       '<div id="moSite"' + (moTab === 'site' ? '' : ' hidden') + '></div><div id="moTiket"' + (moTab === 'tiket' ? '' : ' hidden') + '>' +
       (orders.length ? '<div class="ticket-list">' + orders.map(function (o) {
@@ -1410,8 +1411,8 @@ function viewMyOrders() {
           '<div class="tr-side">' + pill(o.status, ORDER_LABEL[o.status]) + '<div class="actions">' +
           (o.status === 'CONFIRMED' ? '<button class="btn small primary shine" data-ticket="' + esc(o.id) + '">' + icon('ticket') + ' Tiket</button>' : '') +
           (o.can_cancel ? '<button class="btn small danger" data-cancel="' + esc(o.id) + '">' + icon('x') + ' Batalkan</button>' : '') + '</div></div></div>';
-      }).join('') + '</div>' : '<div class="card">' + emptyBox('ticket', 'Belum ada order. Pilih jadwal lalu buat order pertama Anda.') + '</div>') + '</div>');
-    $('#goSched', m).onclick = function () { go('schedule'); };
+      }).join('') + '</div>' : '<div class="card">' + emptyBox('ticket', (isOps ? 'Belum ada order. Tambahkan penumpang manual dari menu Perjalanan.' : 'Belum ada order. Pilih jadwal lalu buat order pertama Anda.')) + '</div>') + '</div>');
+    $('#goSched', m).onclick = function () { if (isOps) opsDeliveryForm(null, null); else go('schedule'); };
     var showSite = function () {
       renderDlvCards($('#moSite', m), dsent, true, 'Belum ada pengajuan pengantaran di site. Buka menu Pengantaran untuk mengajukan.', 'send', viewMyOrders);
     };
@@ -1424,7 +1425,7 @@ function viewMyOrders() {
     $all('[data-cancel]', $('#moTiket', m)).forEach(function (b) {
       b.onclick = function () {
         if (!confirm('Batalkan order ini? Slot akan dilepas untuk customer lain.')) return;
-        call('cancelMyOrder', { id: b.dataset.cancel }).then(function () { toast('Order dibatalkan.'); viewMyOrders(); });
+        call(isOps ? 'removeOrder' : 'cancelMyOrder', { id: b.dataset.cancel }).then(function () { toast('Order dibatalkan.'); viewMyOrders(); });
       };
     });
     $all('[data-ticket]', m).forEach(function (b) {

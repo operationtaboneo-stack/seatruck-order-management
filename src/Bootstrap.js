@@ -39,6 +39,13 @@ function bootstrap_(user) {
     b.deliveries = deliveriesForSessions_(sids);
     b.urgent_queue = urgentQueue_();
     b.delivery_schedules = listDeliverySchedules_();
+    // "Order Saya" operation: walk-in & pengantaran yang dibuat akun ini
+    var mySince = addDays_(today, -BOOT_ORDER_HISTORY_DAYS);
+    b.my_orders = myOrders_(user).filter(function (o) {
+      var d = o.depart_at ? o.depart_at.slice(0, 10) : String(o.created_at).slice(0, 10);
+      return d >= mySince;
+    });
+    b.my_deliveries = myDeliveries_(user);
     b.notifications = listNotifications_(user);
     b.unread = unreadCount_(user);
   } else if (user.role === 'seatruck') {
