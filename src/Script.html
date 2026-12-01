@@ -2843,6 +2843,19 @@ function renderUrgent(el) {
       '<button class="btn primary" data-approve="' + esc(d.id) + '">' + icon('check') + ' Setujui & Tugaskan</button>' +
       '<button class="btn danger" data-ureject="' + esc(d.id) + '">Tolak</button></div></div>';
   }).join('') + '</div>' : '<div class="card empty"><div class="empty-ill">' + icon('check') + '</div>Tidak ada pengajuan mendadak saat ini.</div>';
+  // Riwayat: pengantaran mendadak yang sudah diproses (disetujui/ditolak/berjalan/selesai)
+  var done = ((S.data && S.data.deliveries) || []).filter(function (d) { return d.urgent && d.status !== 'PENDING_APPROVAL'; })
+    .sort(function (a, b) { return String(b.approved_at || b.created_at || '').localeCompare(String(a.approved_at || a.created_at || '')); }).slice(0, 30);
+  el.innerHTML += '<div class="section-title"><h2>Sudah Diproses</h2></div>' + (done.length
+    ? '<div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Rute</th><th>Barang / Penumpang</th><th>Seatruck</th><th>Status</th></tr></thead><tbody>' +
+      done.map(function (d) {
+        return '<tr class="' + (d.status === 'CANCELLED' || d.status === 'REJECTED' ? 'dim' : '') + '" data-udone="' + esc(d.session_id) + '" style="cursor:pointer"><td>' + esc(fmtDate(d.date)) + '</td><td><span class="muted">' +
+          (kindOf(d) === 'ORANG' ? 'Jemput' : 'Ambil') + ':</span> <b>' + esc(d.pickup_location) + '</b><br><span class="muted">Antar:</span> <b>' + esc(d.dropoff_location) +
+          '</b><br><span class="muted">Pemohon: ' + esc(d.sender_label) + '</span></td><td>' + kindChip(d) + '<br>' + esc(d.item_name) + (d.qty ? ' <span class="muted">· ' + esc(d.qty) + '</span>' : '') +
+          '</td><td>' + esc(d.seatruck_label || '-') + '</td><td>' + dlvPill(d.status, d.kind) + (d.reason ? '<br><span class="muted">' + esc(d.reason) + '</span>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>'
+    : '<div class="card empty">Belum ada pengajuan mendadak yang diproses.</div>');
+  $all('[data-udone]', el).forEach(function (r) { r.onclick = function () { if (r.dataset.udone) sessionDetailModal(r.dataset.udone); }; });
   var byId = {};
   list.forEach(function (d) { byId[d.id] = d; });
   $all('[data-approve]', el).forEach(function (b) {
