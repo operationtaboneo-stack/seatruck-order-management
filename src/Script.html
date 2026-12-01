@@ -2293,10 +2293,10 @@ function activeSites() { return ((S.data && S.data.sites) || []).filter(function
 /** Label per jenis pengantaran (barang / orang). */
 var DLV_KIND = {
   BARANG: { label: 'Barang', icon: 'package', item: 'Barang', itemPh: 'mis. Sparepart pompa', qty: 'Jumlah', qtyPh: 'mis. 2 box',
-    sender: 'Pengirim', party: 'Penerima', from: 'Lokasi ambil', to: 'Lokasi antar', pick: 'Diambil', pickCap: 'AMBIL',
+    from: 'Lokasi ambil', to: 'Lokasi antar', pick: 'Diambil', pickCap: 'AMBIL',
     notePh: 'Kontak di lokasi, posisi barang, dll.' },
   ORANG: { label: 'Orang', icon: 'user', item: 'Nama penumpang', itemPh: 'mis. Budi, Andi', qty: 'Jumlah orang', qtyPh: 'mis. 2 orang',
-    sender: 'Fleet pemesan', party: 'Tujuan (fleet)', from: 'Lokasi jemput', to: 'Lokasi tujuan', pick: 'Dijemput', pickCap: 'JEMPUT',
+    from: 'Lokasi jemput', to: 'Lokasi tujuan', pick: 'Dijemput', pickCap: 'JEMPUT',
     notePh: 'No. HP penumpang, titik jemput, dll.' }
 };
 function kindOf(d) { return d && d.kind === 'ORANG' ? 'ORANG' : 'BARANG'; }
@@ -2330,14 +2330,7 @@ function bindKind(form) {
     setFieldLabel(form.qty, c.qty, c.qtyPh);
     setFieldLabel(form.pickup_location, c.from);
     setFieldLabel(form.dropoff_location, c.to);
-    setFieldLabel(form.recipient_id, c.party);
-    setFieldLabel(form.recipient_label, 'Nama ' + (k === 'ORANG' ? 'tujuan' : 'penerima'));
-    if (form.sender_id) { setFieldLabel(form.sender_id, c.sender); setFieldLabel(form.sender_label, 'Nama ' + c.sender.toLowerCase()); }
     if (form.note) form.note.placeholder = c.notePh;
-    $all('option[data-self]', form.recipient_id).forEach(function (o) {
-      o.disabled = k === 'BARANG';
-      if (o.disabled && o.selected) { form.recipient_id.value = ''; form.recipient_id.dispatchEvent(new Event('change')); }
-    });
   }
   $all('.seg-btn', seg).forEach(function (b) { b.onclick = function () { apply(b.dataset.kind); }; });
   apply(form.kind.value);
@@ -2413,41 +2406,6 @@ function stepper(d) {
     labels.map(function (l, k) {
       return '<div class="st-step' + (k < i ? ' done' : (k === i ? ' cur' : '')) + '"><i></i><span>' + l + '</span></div>';
     }).join('') + '</div></div>';
-}
-
-/** Pilihan fleet (pengirim/penerima) + "Lainnya" dengan isian teks. */
-function partyField(prefix, label, selectedId, selectedLabel, excludeId) {
-  var fleets = (S.data && S.data.fleets) || [];
-  var isOther = !selectedId && !!selectedLabel;
-  return '<label>' + esc(label) + '<select name="' + prefix + '_id" required><option value="">- pilih fleet -</option>' +
-    fleets.map(function (f) {
-      var self = f.id === excludeId;
-      return '<option value="' + esc(f.id) + '" data-name="' + esc(f.name) + '"' + (self ? ' data-self="1" disabled' : '') +
-        (f.id === selectedId ? ' selected' : '') + '>' + esc(f.name) + (self ? ' (fleet saya)' : '') + '</option>';
-    }).join('') +
-    '<option value="OTHER"' + (isOther ? ' selected' : '') + '>Lainnya (ketik manual)…</option></select></label>' +
-    '<label class="party-other">Nama ' + esc(label.toLowerCase()) + '<input name="' + prefix + '_label" value="' + esc(isOther ? selectedLabel : '') + '"></label>';
-}
-function partyName(form, prefix) {
-  var sel = form[prefix + '_id'];
-  if (sel.value === 'OTHER') return form[prefix + '_label'].value;
-  var o = sel.options[sel.selectedIndex];
-  return sel.value && o ? (o.getAttribute('data-name') || o.text) : '';
-}
-/** Sinkronkan pilihan fleet; lokasi (field) otomatis terisi nama fleet selama belum diubah manual. */
-function bindParty(form, prefix, field) {
-  var sel = form[prefix + '_id'], other = form[prefix + '_label'], loc = field ? form[field] : null;
-  var touched = loc ? !!loc.value : true;
-  if (loc) loc.addEventListener('input', function () { touched = !!loc.value; });
-  function sync() {
-    var o = sel.value === 'OTHER';
-    other.closest('label').classList.toggle('hidden', !o);
-    other.required = o;
-    if (loc && !touched) loc.value = partyName(form, prefix);
-  }
-  sel.addEventListener('change', sync);
-  other.addEventListener('input', sync);
-  var t0 = touched; touched = true; sync(); touched = t0; // tampilan awal tanpa menimpa nilai lama
 }
 
 function reasonForm(title, msgHtml, btnLabel, required, onSubmit, back) {
@@ -2706,7 +2664,6 @@ function opsDeliveryForm(d, session, back) {
   var body = openModal(isNew ? 'Tambah Pengantaran' : 'Edit Pengantaran',
     '<form id="odForm">' + kindToggleHTML(kindOf(d)) + '<label>Sesi<select name="session_id" required>' +
     optionList(sessions, 'id', function (x) { return x.site_label + ' · ' + fmtDate(x.date) + (x.seatruck_label ? ' · ' + x.seatruck_label : ''); }, d.session_id, '- pilih sesi -') + '</select></label>' +
-    '<div class="grid2"><div>' + partyField('sender', 'Pengirim', d.sender_id, d.sender_label) + '</div><div>' + partyField('recipient', 'Penerima', d.recipient_id, d.recipient_label) + '</div></div>' +
     '<div class="grid2"><label>Lokasi ambil<input name="pickup_location" value="' + esc(d.pickup_location) + '" required></label>' +
     '<label>Lokasi antar<input name="dropoff_location" value="' + esc(d.dropoff_location) + '" required></label></div>' +
     '<div class="grid2"><label>Barang<input name="item_name" value="' + esc(d.item_name) + '" required></label><label>Jumlah<input name="qty" value="' + esc(d.qty) + '" placeholder="mis. 2 box"></label></div>' +
@@ -2716,8 +2673,6 @@ function opsDeliveryForm(d, session, back) {
     '<label class="check"><input type="checkbox" name="assign_now"' + (d.status === 'ASSIGNED' ? ' checked disabled' : '') + '>Langsung tugaskan ke seatruck</label></div></div>' +
     '<div class="form-actions"><button type="button" class="btn" id="odBack">Batal</button><button class="btn primary" type="submit">Simpan</button></div></form>');
   var form = $('#odForm', body);
-  bindParty(form, 'sender', 'pickup_location');
-  bindParty(form, 'recipient', 'dropoff_location');
   bindKind(form);
   $('#odBack', body).onclick = function () { if (back) back(); else closeModal(); };
   bindForm(form, function (f) {
@@ -2908,7 +2863,6 @@ function custRequestForm(session) {
   var body = openModal(urgent ? 'Kirim Mendadak' : 'Ajukan Pengantaran', head +
     '<form id="crForm">' + kindToggleHTML('BARANG') +
     (urgent ? '<label>Site<select name="site_id" required>' + optionList(sites, 'id', function (x) { return x.name; }, sites.length === 1 ? sites[0].id : '', '- pilih site -') + '</select></label>' : '') +
-    partyField('recipient', 'Penerima', '', '', S.user.id) +
     '<div class="grid2"><label>Lokasi ambil<input name="pickup_location" value="' + esc(S.user.display_name) + '" required></label>' +
     '<label>Lokasi antar<input name="dropoff_location" required></label></div>' +
     '<div class="grid2"><label>Barang<input name="item_name" placeholder="mis. Sparepart pompa" required></label>' +
@@ -2917,7 +2871,6 @@ function custRequestForm(session) {
     '<div class="form-actions"><button type="button" class="btn" data-close>Batal</button><button class="btn ' + (urgent ? 'danger' : 'primary') + '" type="submit">' +
     icon('send') + (urgent ? ' Ajukan Mendadak' : ' Ajukan') + '</button></div></form>');
   var form = $('#crForm', body);
-  bindParty(form, 'recipient', 'dropoff_location');
   bindKind(form);
   bindForm(form, function (d) {
     if (urgent) d.urgent = true; else d.session_id = session.id;

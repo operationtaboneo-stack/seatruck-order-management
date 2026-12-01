@@ -326,20 +326,6 @@ function openDeliverySessions_(user) {
     .sort(function (a, b) { return a.cutoff_at.localeCompare(b.cutoff_at); });
 }
 
-/** Tentukan penerima: akun fleet (bukan pengirim) atau "Lainnya" (teks bebas). */
-/** excludeId: fleet yang tidak boleh dipilih (pengirim barang); null = bebas (mis. antar orang). */
-function dlvParty_(id, label, excludeId, what) {
-  if (id && id !== 'OTHER') {
-    var u = dbFind_('Users', id);
-    if (!u || u.role !== 'customer' || !bool_(u.active)) throw new Error(what + ' tidak valid.');
-    if (u.id === excludeId) throw new Error('Pengirim dan penerima tidak boleh fleet yang sama.');
-    return { id: u.id, label: u.display_name };
-  }
-  var l = str_(label);
-  if (!l) throw new Error('Nama ' + what.toLowerCase() + ' wajib diisi.');
-  return { id: '', label: l };
-}
-
 function dlvFields_(p) {
   var kind = str_(p.kind) || 'BARANG';
   if (DELIVERY_KINDS.indexOf(kind) < 0) throw new Error('Jenis pengantaran tidak valid.');
@@ -354,7 +340,7 @@ function dlvFields_(p) {
 
 /**
  * p: {session_id} untuk pengajuan terencana, atau {urgent:true, site_id} untuk mendadak (hari ini);
- *    + recipient_id ('OTHER' = lainnya), recipient_label, pickup_location, dropoff_location, item_name, qty, note
+ *    + pickup_location, dropoff_location, item_name, qty, note
  */
 function createDeliveryRequest_(user, p) {
   var urgent = bool_(p.urgent);
@@ -375,10 +361,9 @@ function createDeliveryRequest_(user, p) {
     status = 'REQUESTED';
   }
   var f = dlvFields_(p);
-  var rcp = dlvParty_(p.recipient_id, p.recipient_label, f.kind === 'BARANG' ? user.id : null, f.kind === 'ORANG' ? 'Tujuan' : 'Penerima');
   var d = {
     id: genId_('DL'), session_id: session ? session.id : '', site_id: siteId, date: date, urgent: urgent ? 'TRUE' : 'FALSE',
-    status: status, sender_id: user.id, sender_label: user.display_name, recipient_id: rcp.id, recipient_label: rcp.label,
+    status: status, sender_id: user.id, sender_label: user.display_name, recipient_id: '', recipient_label: f.dropoff_location,
     pickup_location: f.pickup_location, dropoff_location: f.dropoff_location, item_name: f.item_name, qty: f.qty, note: f.note,
     seatruck_id: '', created_at: nowStr_(), created_by: user.id, approved_at: '', approved_by: '', picked_at: '',
     delivered_at: '', received_by: '', closed_at: '', closed_by: '', reason: '', kind: f.kind
@@ -467,7 +452,8 @@ function rejectDelivery_(actor, p) {
 
 /**
  * Operation menambah / mengubah pengantaran (mis. fleet melapor lewat telepon).
- * p: {id?, session_id, urgent, sender_id ('OTHER'), sender_label, recipient_id, recipient_label,
+ * Pengirim = akun pembuat (otomatis); penerima = lokasi antar.
+ * p: {id?, session_id, urgent,
  *     pickup_location, dropoff_location, item_name, qty, note, seatruck_id, assign_now}
  */
 function opsSaveDelivery_(actor, p) {
@@ -479,12 +465,10 @@ function opsSaveDelivery_(actor, p) {
   var s = dbFind_('DeliverySessions', p.session_id);
   if (!s || s.status !== SESSION_STATUS.ACTIVE) throw new Error('Sesi pengantaran tidak valid.');
   var f = dlvFields_(p);
-  var snd = dlvParty_(p.sender_id, p.sender_label, null, 'Pengirim');
-  var rcp = dlvParty_(p.recipient_id, p.recipient_label, f.kind === 'BARANG' ? (snd.id || null) : null, f.kind === 'ORANG' ? 'Tujuan' : 'Penerima');
   if (p.seatruck_id) requireSeatruck_(p.seatruck_id);
   var obj = {
     session_id: s.id, site_id: s.site_id, date: s.date, urgent: bool_(p.urgent) ? 'TRUE' : 'FALSE', kind: f.kind,
-    sender_id: snd.id, sender_label: snd.label, recipient_id: rcp.id, recipient_label: rcp.label,
+    recipient_id: '', recipient_label: f.dropoff_location,
     pickup_location: f.pickup_location, dropoff_location: f.dropoff_location, item_name: f.item_name, qty: f.qty, note: f.note,
     seatruck_id: p.seatruck_id || ''
   };
@@ -502,6 +486,8 @@ function opsSaveDelivery_(actor, p) {
     return clean_(upd);
   }
   obj.id = genId_('DL');
+  obj.sender_id = actor.id;
+  obj.sender_label = actor.display_name;
   obj.status = assignNow ? 'ASSIGNED' : 'REQUESTED';
   if (assignNow) obj.seatruck_id = obj.seatruck_id || s.seatruck_id;
   obj.created_at = nowStr_();
