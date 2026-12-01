@@ -75,6 +75,7 @@ var ACTIONS_ = {
   generateTrips: { roles: ['operation'], write: true, fn: function (u, p) { return generateTrips_(p.template_id || null); } },
   listTrips: { roles: ['operation', 'seatruck'], fn: function (u, p) { return listTrips_(p); } },
   tripDetail: { roles: ['operation', 'seatruck'], fn: function (u, p) { return tripDetail_(p); } },
+  manifestRange: { roles: ['operation', 'seatruck'], fn: function (u, p) { return manifestRange_(p); } },
   saveTrip: { roles: ['operation'], write: true, fn: function (u, p) { return saveTrip_(p); } },
   addSlots: { roles: ['operation'], write: true, fn: function (u, p) { return addSlots_(p); } },
   cancelTrip: { roles: ['operation'], write: true, fn: function (u, p) { return cancelTrip_(u, p); } },

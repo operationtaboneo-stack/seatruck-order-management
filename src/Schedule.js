@@ -360,6 +360,14 @@ function ordersViewByTrip_(tripIds) {
   return out;
 }
 
+/** Perjalanan + order dalam satu rentang tanggal (untuk cetak manifest harian/mingguan). p: {from, to, order_type_id?} */
+function manifestRange_(p) {
+  var trips = listTrips_(p);
+  var ids = {};
+  trips.forEach(function (t) { ids[t.id] = true; });
+  return { trips: trips, trip_orders: ordersViewByTrip_(ids) };
+}
+
 function tripDetail_(p) {
   var trip = dbFind_('Trips', p.id);
   if (!trip) throw new Error('Perjalanan tidak ditemukan.');

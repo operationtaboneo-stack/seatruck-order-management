@@ -1121,8 +1121,17 @@ function viewTrips() {
       '<label>Jenis<select name="order_type_id">' + optionList(S.orderTypes, 'id', function (x) { return x.name; }, tripFilter.order_type_id, 'Semua') + '</select></label>' +
       (S.user.role === 'operation' ? '' : '<label>Tampilkan<select name="only_filled"><option value="1"' + (onlyFilled() ? ' selected' : '') + '>Yang ada isinya</option>' +
         '<option value="0"' + (onlyFilled() ? '' : ' selected') + '>Semua perjalanan</option></select></label>') +
-      '<button class="btn" type="submit">Tampilkan</button></form><div id="tripList"></div>');
+      '<button class="btn" type="submit">Tampilkan</button>' +
+      '<button class="btn" type="button" id="mfDay" title="Cetak manifest semua perjalanan pada tanggal Dari">' + icon('printer') + ' Manifest 1 Hari</button>' +
+      '<button class="btn" type="button" id="mfWeek" title="Cetak manifest 7 hari mulai tanggal Dari">' + icon('printer') + ' Manifest 1 Minggu</button></form><div id="tripList"></div>');
     if ($('#addTrip', m)) $('#addTrip', m).onclick = function () { tripForm(null); };
+    function printRange(days) {
+      var f = $('#tfForm', m);
+      var from = f.from.value || today();
+      manifestRangeModal(from, addDays(from, days - 1), f.order_type_id.value);
+    }
+    $('#mfDay', m).onclick = function () { printRange(1); };
+    $('#mfWeek', m).onclick = function () { printRange(7); };
     $('#tfForm', m).addEventListener('submit', function (e) {
       e.preventDefault(); tripFilter = formData(e.target); loadTripList();
     });
@@ -1688,18 +1697,25 @@ function mfWrap(c, text, maxW, maxLines) {
 }
 function mfSafe(s) { return String(s || '').replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, ''); }
 
-/** Gambar manifest ke satu atau beberapa kanvas A4. Resolve array kanvas. */
+/** Manifest satu perjalanan. Resolve array kanvas A4. */
 function renderManifest(trip, orders) {
+  return renderManifestBatch([{ trip: trip, orders: orders }]);
+}
+
+/**
+ * Gambar manifest beberapa perjalanan berurutan (tiap perjalanan mulai di halaman baru).
+ * items: [{trip, orders}]; opts.title: keterangan rentang di kop; opts.cover: sertakan halaman ringkasan.
+ */
+function renderManifestBatch(items, opts) {
+  opts = opts || {};
   var fonts = (document.fonts && document.fonts.load)
     ? Promise.all([document.fonts.load(tkFont(800, 30)), document.fonts.load(tkFont(700, 14)), document.fonts.load(tkFont(500, 12))]).catch(function () {})
     : Promise.resolve();
   return fonts.then(function () {
     var G9 = '#0f3d2a', G7 = '#1b5e3b', G1 = '#e3f4ea', TXT = '#111a14', MUT = '#6b7770', LINE = '#cfd8d2';
-    var confirmed = orders.filter(function (o) { return o.status === 'CONFIRMED'; });
-    var dropped = orders.length - confirmed.length;
+    var trip, confirmed, dropped, dep, tripFoot = '';
     var w = witaDate(nowMs());
     var printed = pad2(w.getUTCDate()) + '/' + pad2(w.getUTCMonth() + 1) + '/' + w.getUTCFullYear() + ' ' + pad2(w.getUTCHours()) + ':' + pad2(w.getUTCMinutes()) + ' WITA';
-    var dep = String(trip.depart_at || '');
     var cols = [['NO', 34], ['NAMA PENUMPANG / BARANG', 190], ['DETAIL', 168], ['CUSTOMER', 138], ['PARAF', 150]]; // total 680
     var X0 = 57, TW = 680, M = 40, FOOT = 1070, ROWPAD = 8;
 
@@ -1724,7 +1740,7 @@ function renderManifest(trip, orders) {
       var sw = c.measureText('Seatruck').width;
       c.fillStyle = '#7fd1a1'; c.font = tkFont(800, 19); c.fillText('Order', X0 + 38 + sw, 41);
       c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = tkFont(800, 15); c.fillText('MANIFEST PERJALANAN', MF_W - X0, 33);
-      c.font = tkFont(500, 11); c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('Dicetak ' + printed, MF_W - X0, 50);
+      c.font = tkFont(500, 11); c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText((opts.title ? opts.title + ' · ' : '') + 'Dicetak ' + printed, MF_W - X0, 50);
       c.textAlign = 'left';
       y = 92;
     }
@@ -1758,11 +1774,53 @@ function renderManifest(trip, orders) {
       cols.forEach(function (col) { c.fillText(col[0], x + 8, y + 17); x += col[1]; });
       y += 30;
     }
-    function footer() {
+    function footer(txt) {
       c.fillStyle = MUT; c.font = tkFont(500, 10); c.textAlign = 'left';
-      c.fillText('Seatruck Order Management · ' + (trip.route_label || '') + ' · ' + tkDate(dep), X0, MF_H - 26);
+      c.fillText(txt === undefined ? tripFoot : txt, X0, MF_H - 26);
     }
 
+    /** Halaman ringkasan: daftar semua perjalanan pada rentang. */
+    function coverPages() {
+      var ccols = [['BERANGKAT', 170], ['RUTE', 250], ['JENIS', 130], ['TERISI', 130]];
+      var foot = 'Seatruck Order Management · Ringkasan ' + (opts.title || '');
+      function head() {
+        newPage();
+        c.fillStyle = TXT; c.font = tkFont(800, 24); c.fillText('Ringkasan Perjalanan', X0, y + 24);
+        y += 36;
+        c.fillStyle = MUT; c.font = tkFont(600, 12);
+        c.fillText((opts.title || '') + ' · ' + items.length + ' perjalanan', X0, y + 10);
+        y += 28;
+        c.fillStyle = G1; tkRRect(c, X0, y, TW, 26, 8); c.fill();
+        var x = X0; c.fillStyle = G7; c.font = tkFont(800, 9.5);
+        ccols.forEach(function (col) { c.fillText(col[0], x + 8, y + 17); x += col[1]; });
+        y += 30;
+      }
+      head();
+      var n = 0;
+      items.forEach(function (it) {
+        if (y + 28 > FOOT - 26) { footer(foot); head(); n = 0; }
+        var t = it.trip, d = String(t.depart_at || '');
+        if (n % 2 === 1) { c.fillStyle = '#f7faf8'; c.fillRect(X0, y, TW, 28); }
+        var x = X0;
+        c.fillStyle = TXT; c.font = tkFont(700, 11.5);
+        c.fillText(tkFit(c, tkDate(d) + ' · ' + (d.slice(11, 16) || '-'), ccols[0][1] - 14, 11.5, 9, 700), x + 8, y + 18); x += ccols[0][1];
+        c.fillText(tkFit(c, t.route_label || '-', ccols[1][1] - 14, 11.5, 9, 700), x + 8, y + 18); x += ccols[1][1];
+        c.font = tkFont(500, 11.5); c.fillStyle = '#3d4943';
+        c.fillText(tkFit(c, t.type_label || '-', ccols[2][1] - 14, 11.5, 9, 500), x + 8, y + 18); x += ccols[2][1];
+        c.fillStyle = TXT; c.font = tkFont(700, 11.5);
+        c.fillText(t.booked + ' / ' + t.slots + ' slot', x + 8, y + 18);
+        c.strokeStyle = '#e7ece9'; c.lineWidth = 1; c.beginPath(); c.moveTo(X0, y + 28); c.lineTo(X0 + TW, y + 28); c.stroke();
+        y += 28; n++;
+      });
+      footer(foot);
+    }
+
+    function drawTrip(item) {
+    trip = item.trip;
+    confirmed = (item.orders || []).filter(function (o) { return o.status === 'CONFIRMED'; });
+    dropped = (item.orders || []).length - confirmed.length;
+    dep = String(trip.depart_at || '');
+    tripFoot = 'Seatruck Order Management · ' + (trip.route_label || '') + ' · ' + tkDate(dep);
     newPage(); infoBlock(); tableHead();
     var rowsOnPage = 0;
     confirmed.forEach(function (o, i) {
@@ -1815,6 +1873,10 @@ function renderManifest(trip, orders) {
       c.textAlign = 'left';
     });
     footer();
+    }
+
+    if (opts.cover && items.length > 1) coverPages();
+    items.forEach(drawTrip);
     // nomor halaman
     pages.forEach(function (pc, i) {
       var cc = pc.getContext('2d');
@@ -1859,6 +1921,60 @@ function manifestModal(trip, orders, back) {
       stackCanvases(pages).toBlob(function (b) { downloadBlob(b, base + '.png'); toast('Manifest PNG diunduh.'); }, 'image/png');
     };
     pdf.onclick = function () { downloadBlob(canvasToPdf(pages, MF_W, MF_H), base + '.pdf'); toast('Manifest PDF diunduh.'); };
+  }).catch(function () { toast('Manifest gagal dibuat. Coba lagi.', true); });
+}
+
+/** Ambil perjalanan + order untuk rentang tanggal (cache bila cukup, selain itu dari server). */
+function manifestRangeData(from, to, typeId) {
+  var rg = S.data && S.data.range;
+  var src;
+  if (rg && S.data.trip_orders && from >= rg.from && to <= rg.to) {
+    src = Promise.resolve({ trips: S.data.trips || [], trip_orders: S.data.trip_orders });
+  } else {
+    src = call('manifestRange', { from: from, to: to, order_type_id: typeId || '' });
+  }
+  return src.then(function (res) {
+    var trips = (res.trips || []).filter(function (t) {
+      return t.date >= from && t.date <= to && t.status !== 'CANCELLED' &&
+        (!typeId || t.order_type_id === typeId) && (S.user.role === 'operation' || t.booked > 0);
+    }).sort(function (a, b) { return String(a.depart_at).localeCompare(String(b.depart_at)); });
+    return trips.map(function (t) { return { trip: t, orders: (res.trip_orders || {})[t.id] || [] }; });
+  });
+}
+
+/** Cetak manifest semua perjalanan pada rentang (1 hari atau 1 minggu). */
+function manifestRangeModal(from, to, typeId) {
+  var title = from === to ? tkDate(from) : tkDate(from).split(', ')[1] + ' – ' + tkDate(to).split(', ')[1];
+  var body = openModal('Cetak Manifest ' + (from === to ? 'Harian' : 'Mingguan'),
+    '<div class="manifest-preview"><div class="ticket-loading skeleton" style="aspect-ratio:794/1123"></div></div>' +
+    '<p class="muted ticket-hint" id="mfInfo">' + icon('printer') + ' Menyiapkan manifest…</p>' +
+    '<div class="form-actions"><button type="button" class="btn" id="mfBack">Kembali</button>' +
+    '<button type="button" class="btn" id="mfPng" disabled>' + icon('image') + ' Unduh PNG</button>' +
+    '<button type="button" class="btn primary" id="mfPdf" disabled>' + icon('download') + ' Unduh PDF</button></div>', { wide: true, noFocus: true });
+  $('#mfBack', body).onclick = closeModal;
+  manifestRangeData(from, to, typeId).then(function (items) {
+    var prev = $('.manifest-preview', body);
+    if (!prev || !document.body.contains(prev)) return;
+    if (!items.length) {
+      prev.innerHTML = emptyBox('ship', 'Tidak ada perjalanan pada ' + title + '.');
+      $('#mfInfo', body).innerHTML = icon('printer') + ' Tidak ada yang dicetak.';
+      return;
+    }
+    return renderManifestBatch(items, { title: title, cover: from !== to }).then(function (pages) {
+      if (!document.body.contains(prev)) return;
+      prev.innerHTML = pages.map(function (pc, i) {
+        return '<img src="' + pc.toDataURL('image/jpeg', 0.85) + '" alt="Halaman ' + (i + 1) + '">';
+      }).join('');
+      var nOrders = items.reduce(function (s, it) { return s + it.orders.filter(function (o) { return o.status === 'CONFIRMED'; }).length; }, 0);
+      $('#mfInfo', body).innerHTML = icon('printer') + ' ' + pages.length + ' halaman A4 · ' + items.length + ' perjalanan · ' + nOrders + ' order terdaftar.';
+      var base = 'Manifest-' + (from === to ? from : from + '_' + to);
+      var png = $('#mfPng', body), pdf = $('#mfPdf', body);
+      png.disabled = pdf.disabled = false;
+      png.onclick = function () {
+        stackCanvases(pages).toBlob(function (b) { downloadBlob(b, base + '.png'); toast('Manifest PNG diunduh.'); }, 'image/png');
+      };
+      pdf.onclick = function () { downloadBlob(canvasToPdf(pages, MF_W, MF_H), base + '.pdf'); toast('Manifest PDF diunduh.'); };
+    });
   }).catch(function () { toast('Manifest gagal dibuat. Coba lagi.', true); });
 }
 
