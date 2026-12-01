@@ -64,7 +64,7 @@ function dlvView_(d, sites, users) {
 
 function dlvLabel_(d) {
   return (dlvKind_(d) === 'ORANG' ? 'penumpang ' : '') + '"' + d.item_name + '"' + (d.qty ? ' (' + d.qty + ')' : '') +
-    ' dari ' + d.sender_label + ' ke ' + d.recipient_label;
+    ' dari ' + d.pickup_location + ' ke ' + d.dropoff_location;
 }
 
 /** Kirim notifikasi ke pengirim & penerima (jika akun fleet) + id tambahan. */

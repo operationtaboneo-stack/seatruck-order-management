@@ -2231,8 +2231,9 @@ function renderSeatruckDashboard(d) {
   var rem = n
     ? '<div class="rem-title">' + esc(n.item_name) + (n.qty ? ' <small class="muted">· ' + esc(n.qty) + '</small>' : '') + '</div>' +
       '<div class="rem-meta">' + kindChip(n) + '</div>' +
-      '<div class="rem-meta">' + (kindOf(n) === 'ORANG' ? 'Jemput' : 'Ambil') + ': <b>' + esc(n.pickup_location) + '</b> (' + esc(n.sender_label) + ')</div>' +
-      '<div class="rem-meta">Antar: <b>' + esc(n.dropoff_location) + '</b> (' + esc(n.recipient_label) + ')</div>' +
+      '<div class="rem-meta">' + (kindOf(n) === 'ORANG' ? 'Jemput' : 'Ambil') + ': <b>' + esc(n.pickup_location) + '</b></div>' +
+      '<div class="rem-meta">Antar: <b>' + esc(n.dropoff_location) + '</b>' + (recvNote(n) ? ' (' + esc(recvNote(n)) + ')' : '') + '</div>' +
+      '<div class="rem-meta muted">Pemohon: ' + esc(n.sender_label) + '</div>' +
       '<div class="rem-meta">' + (n.urgent ? urgentPill() + ' ' : '') + dlvPill(n.status, n.kind) + '</div>' +
       '<button class="btn primary lg block" data-go="tasks" style="margin-top:auto">' + icon('package') + ' Buka Tugas</button>'
     : emptyBox('check', 'Semua tugas hari ini sudah selesai.') + '<button class="btn primary block" data-go="tasks">' + icon('package') + ' Lihat Tugas</button>';
@@ -2301,6 +2302,8 @@ var DLV_KIND = {
 };
 function kindOf(d) { return d && d.kind === 'ORANG' ? 'ORANG' : 'BARANG'; }
 function K(d) { return DLV_KIND[kindOf(d)]; }
+/** Nama penerima hanya ditampilkan bila beda dari lokasi antar (data lama); data baru: sama → disembunyikan. */
+function recvNote(d) { return d.recipient_label && d.recipient_label !== d.dropoff_location ? d.recipient_label : ''; }
 function kindChip(d) { var k = kindOf(d); return '<span class="kind-chip k-' + k + '">' + icon(DLV_KIND[k].icon) + DLV_KIND[k].label + '</span>'; }
 function dlvPill(st, kind) { return pill('d-' + st, st === 'PICKED_UP' && kind === 'ORANG' ? 'Dijemput' : (DLV_LABEL[st] || st)); }
 
@@ -2417,9 +2420,9 @@ function reasonForm(title, msgHtml, btnLabel, required, onSubmit, back) {
 }
 
 function dlvRouteHTML(d) {
-  return '<div class="dlv-route"><div><span>Dari</span><b>' + esc(d.sender_label) + '</b><small>' + esc(d.pickup_location) + '</small></div>' +
+  return '<div class="dlv-route"><div><span>Ambil</span><b>' + esc(d.pickup_location) + '</b></div>' +
     '<div class="dlv-arrow">' + icon('truck') + '</div>' +
-    '<div><span>Ke</span><b>' + esc(d.recipient_label) + '</b><small>' + esc(d.dropoff_location) + '</small></div></div>';
+    '<div><span>Antar</span><b>' + esc(d.dropoff_location) + '</b>' + (recvNote(d) ? '<small>' + esc(recvNote(d)) + '</small>' : '') + '</div></div>';
 }
 
 /* ---------- cetak ---------- */
@@ -2438,10 +2441,10 @@ function printDeliveries(title, sub, items) {
     return '<section class="print-sheet"><header class="ph"><div class="logo"><span class="logo-mark">' + LOGO_SVG + '</span><span>Seatruck<b>Order</b></span></div>' +
       '<div class="ph-title"><h1>' + esc(title) + '</h1><div>' + esc(sub) + '</div></div>' +
       '<div class="ph-meta">Seatruck: <b>' + esc(k) + '</b><br>' + groups[k].length + ' tugas<br>Dicetak ' + printed + ' WITA</div></header>' +
-      '<table><thead><tr><th>No</th><th>Ambil / jemput di</th><th>Antar ke</th><th>Barang / Penumpang</th><th>Jumlah</th><th>Catatan</th><th>Status</th><th>Paraf ambil/jemput</th><th>Paraf terima</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>No</th><th>Pemohon</th><th>Ambil / jemput di</th><th>Antar ke</th><th>Barang / Penumpang</th><th>Jumlah</th><th>Catatan</th><th>Status</th><th>Paraf ambil/jemput</th><th>Paraf terima</th></tr></thead><tbody>' +
       groups[k].map(function (d, i) {
-        return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(d.sender_label) + '</b><br>' + esc(d.pickup_location) + '</td><td><b>' + esc(d.recipient_label) +
-          '</b><br>' + esc(d.dropoff_location) + '</td><td>' + (d.urgent ? '<b>[MENDADAK]</b> ' : '') + (kindOf(d) === 'ORANG' ? '<b>[ORANG]</b> ' : '') + esc(d.item_name) + '</td><td>' + esc(d.qty) +
+        return '<tr><td>' + (i + 1) + '</td><td>' + esc(d.sender_label) + '</td><td><b>' + esc(d.pickup_location) + '</b></td><td><b>' + esc(d.dropoff_location) +
+          '</b>' + (recvNote(d) ? '<br>' + esc(recvNote(d)) : '') + '</td><td>' + (d.urgent ? '<b>[MENDADAK]</b> ' : '') + (kindOf(d) === 'ORANG' ? '<b>[ORANG]</b> ' : '') + esc(d.item_name) + '</td><td>' + esc(d.qty) +
           '</td><td>' + esc(d.note) + '</td><td>' + esc(d.status === 'PICKED_UP' ? K(d).pick : DLV_LABEL[d.status]) + '</td><td></td><td></td></tr>';
       }).join('') + '</tbody></table>' +
       '<footer class="pf"><div>Operation<span></span></div><div>Kru Seatruck<span></span></div></footer></section>';
@@ -2549,15 +2552,15 @@ function sessionDetailModal(id) {
       '<button class="btn" id="sdPrint">' + icon('printer') + ' Cetak Daftar</button>' +
       (active ? '<button class="btn" id="sdAdd">' + icon('plus') + ' Pengantaran</button><button class="btn" id="sdEdit">Edit Sesi</button>' +
         '<button class="btn danger" id="sdCancel">Batalkan Sesi</button>' : '') + '</div>' +
-      '<div class="table-wrap"><table><thead><tr><th>#</th><th>Pengirim → Penerima</th><th>Ambil → Antar</th><th>Barang / Penumpang</th><th>Seatruck</th><th>Status</th><th></th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table><thead><tr><th>#</th><th>Rute</th><th>Barang / Penumpang</th><th>Seatruck</th><th>Status</th><th></th></tr></thead><tbody>' +
       (items.length ? items.map(function (d) {
         var live = DLV_LIVE.indexOf(d.status) >= 0;
         var dim = d.status === 'CANCELLED' || d.status === 'REJECTED';
         var truck = live && d.status !== 'PENDING_APPROVAL'
           ? '<select class="mini" data-truck="' + esc(d.id) + '">' + truckOptions(d.seatruck_id, d.status === 'ASSIGNED' ? undefined : (s.seatruck_label ? 'Default: ' + s.seatruck_label : '- pilih -')) + '</select>'
           : esc(d.seatruck_label || '-');
-        return '<tr class="' + (dim ? 'dim' : '') + '"><td>' + (dim ? '' : ++no) + '</td><td><b>' + esc(d.sender_label) + '</b><br>→ ' + esc(d.recipient_label) +
-          '</td><td>' + esc(d.pickup_location) + '<br><span class="muted">→ ' + esc(d.dropoff_location) + '</span></td><td>' + kindChip(d) + '<br>' + esc(d.item_name) +
+        return '<tr class="' + (dim ? 'dim' : '') + '"><td>' + (dim ? '' : ++no) + '</td><td><span class="muted">' + (kindOf(d) === 'ORANG' ? 'Jemput' : 'Ambil') + ':</span> <b>' + esc(d.pickup_location) + '</b><br><span class="muted">Antar:</span> <b>' + esc(d.dropoff_location) + '</b>' +
+          (recvNote(d) ? ' <span class="muted">(' + esc(recvNote(d)) + ')</span>' : '') + '<br><span class="muted">Pemohon: ' + esc(d.sender_label) + '</span></td><td>' + kindChip(d) + '<br>' + esc(d.item_name) +
           (d.qty ? '<br><span class="muted">' + esc(d.qty) + '</span>' : '') + (d.note ? '<br><span class="muted">' + esc(d.note) + '</span>' : '') +
           '</td><td>' + truck + '</td><td>' + (d.urgent ? urgentPill() + ' ' : '') + dlvPill(d.status, d.kind) +
           (d.reason ? '<br><span class="muted">' + esc(d.reason) + '</span>' : '') + (d.received_by ? '<br><span class="muted">Diterima: ' + esc(d.received_by) + '</span>' : '') +
@@ -2565,7 +2568,7 @@ function sessionDetailModal(id) {
           (d.status === 'PENDING_APPROVAL' ? '<button class="btn small primary" data-dapprove="' + esc(d.id) + '">Setujui</button>' : '') +
           (live && active ? '<button class="btn small" data-dedit="' + esc(d.id) + '">Edit</button><button class="btn small danger" data-dreject="' + esc(d.id) + '">Tolak</button>' : '') +
           (d.status === 'FAILED' || d.status === 'REQUESTED' ? '<button class="btn small" data-dresched="' + esc(d.id) + '">Jadwal ulang</button>' : '') + '</td></tr>';
-      }).join('') : '<tr><td colspan="7" class="empty">Belum ada pengajuan di sesi ini.</td></tr>') + '</tbody></table></div>', { wide: true, noFocus: true });
+      }).join('') : '<tr><td colspan="6" class="empty">Belum ada pengajuan di sesi ini.</td></tr>') + '</tbody></table></div>', { wide: true, noFocus: true });
 
     var back = function () { sessionDetailModal(id); };
     var after = function () { sessionDetailModal(id); renderDlvTab(); };
@@ -2598,7 +2601,7 @@ function sessionDetailModal(id) {
 }
 
 function rejectDeliveryForm(d, back, after) {
-  reasonForm('Tolak Pengantaran', 'Tolak <b>' + esc(d.item_name) + '</b> dari ' + esc(d.sender_label) + ' ke ' + esc(d.recipient_label) + '? Fleet terkait mendapat notifikasi.',
+  reasonForm('Tolak Pengantaran', 'Tolak <b>' + esc(d.item_name) + '</b> dari ' + esc(d.sender_label) + ' (' + esc(d.pickup_location) + ' → ' + esc(d.dropoff_location) + ')? Fleet terkait mendapat notifikasi.',
     'Tolak', false, function (reason) {
       return call('rejectDelivery', { id: d.id, reason: reason }).then(function () { toast('Pengantaran ditolak.'); if (after) after(); else { closeModal(); renderDlvTab(); } });
     }, back);
@@ -2610,7 +2613,7 @@ function rescheduleForm(d, back, after) {
   });
   if (!sessions.length) { toast('Tidak ada sesi lain yang aktif. Buat sesi baru dulu.', true); return; }
   var body = openModal('Jadwal Ulang Pengantaran',
-    '<p><b>' + esc(d.item_name) + '</b> · ' + esc(d.sender_label) + ' → ' + esc(d.recipient_label) + '</p>' +
+    '<p><b>' + esc(d.item_name) + '</b> · ' + esc(d.pickup_location) + ' → ' + esc(d.dropoff_location) + ' <span class="muted">(' + esc(d.sender_label) + ')</span></p>' +
     '<form id="reForm"><label>Pindah ke sesi<select name="session_id" required>' +
     optionList(sessions, 'id', function (s) { return s.site_label + ' · ' + fmtDate(s.date); }, '', '- pilih sesi -') + '</select></label>' +
     '<p class="muted">Status kembali menjadi "Diajukan" dan perlu diterbitkan lagi ke seatruck.</p>' +
@@ -2932,7 +2935,7 @@ function viewTasks() {
     $all('[data-fail]', m).forEach(function (b) {
       b.onclick = function () {
         var t = byId[b.dataset.fail];
-        reasonForm('Tandai Gagal', 'Pengantaran <b>' + esc(t.item_name) + '</b> ke ' + esc(t.recipient_label) + ' tidak bisa diselesaikan? Operation dan fleet terkait akan diberi tahu.',
+        reasonForm('Tandai Gagal', 'Pengantaran <b>' + esc(t.item_name) + '</b> ke ' + esc(t.dropoff_location) + ' tidak bisa diselesaikan? Operation dan fleet terkait akan diberi tahu.',
           'Tandai Gagal', true, function (reason) {
             return call('markFailed', { id: t.id, reason: reason }).then(function () { closeModal(); toast('Tugas ditandai gagal.'); viewTasks(); });
           });
@@ -2959,14 +2962,14 @@ function taskCard(t, i) {
     (t.overdue ? pill('BELUM_BUKA', 'Tertunda · ' + fmtDate(t.date)) : '') + dlvPill(t.status, t.kind) + '</div>' +
     '<div class="tk-item"><span class="tk-ico">' + icon(t.status === 'PICKED_UP' ? 'truck' : K(t).icon) + '</span><div>' + kindChip(t) + '<b>' + esc(t.item_name) + '</b>' +
     (t.qty ? '<span>' + esc(t.qty) + '</span>' : '') + '</div></div>' +
-    '<div class="tk-route"><div class="tk-stop"><i class="a"></i><div><small>' + K(t).pickCap + '</small><b>' + esc(t.pickup_location) + '</b><span>' + esc(t.sender_label) + '</span></div></div>' +
-    '<div class="tk-stop"><i class="b"></i><div><small>ANTAR</small><b>' + esc(t.dropoff_location) + '</b><span>' + esc(t.recipient_label) + '</span></div></div></div>' +
+    '<div class="tk-route"><div class="tk-stop"><i class="a"></i><div><small>' + K(t).pickCap + '</small><b>' + esc(t.pickup_location) + '</b><span>Pemohon: ' + esc(t.sender_label) + '</span></div></div>' +
+    '<div class="tk-stop"><i class="b"></i><div><small>ANTAR</small><b>' + esc(t.dropoff_location) + '</b>' + (recvNote(t) ? '<span>' + esc(recvNote(t)) + '</span>' : '') + '</div></div></div>' +
     (t.note ? '<div class="tk-note">' + esc(t.note) + '</div>' : '') + act + '</div>';
 }
 
 function deliveredForm(t) {
   var body = openModal('Konfirmasi Diantar',
-    '<p><b>' + esc(t.item_name) + '</b> diantar ke <b>' + esc(t.dropoff_location) + '</b> (' + esc(t.recipient_label) + ').</p>' +
+    '<p><b>' + esc(t.item_name) + '</b> diantar ke <b>' + esc(t.dropoff_location) + '</b>' + (recvNote(t) ? ' (' + esc(recvNote(t)) + ')' : '') + '.</p>' +
     '<form id="dvForm"><label>' + (kindOf(t) === 'ORANG' ? 'Dikonfirmasi oleh (opsional)' : 'Diterima oleh (opsional)') +
     '<input name="received_by" placeholder="' + (kindOf(t) === 'ORANG' ? 'Nama penumpang / PIC tujuan' : 'Nama penerima di lokasi') + '"></label>' +
     '<div class="form-actions"><button type="button" class="btn" data-close>Batal</button><button class="btn primary" type="submit">' + icon('check') + ' Sudah Diantar</button></div></form>');
