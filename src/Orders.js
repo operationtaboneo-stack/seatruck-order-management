@@ -200,6 +200,8 @@ function addWalkIn_(actor, p) {
   var itemName = str_(p.item_name);
   if (!itemName) throw new Error('Nama penumpang/barang wajib diisi.');
   var extra = validateExtra_(fieldsForType_(trip.order_type_id), p.extra);
+  var detail = str_(p.detail).slice(0, 200);
+  if (detail) extra['Detail'] = detail;
   return clean_(dbInsert_('Orders', {
     id: genId_('OR'),
     trip_id: trip.id,

@@ -1228,7 +1228,7 @@ function cancelTripForm(t) {
 }
 
 function extraText(extra) {
-  return Object.keys(extra || {}).map(function (k) { return esc(k) + ': ' + esc(extra[k]); }).join('<br>');
+  return Object.keys(extra || {}).map(function (k) { return k === 'Detail' ? esc(extra[k]) : esc(k) + ': ' + esc(extra[k]); }).join('<br>');
 }
 
 /** Detail trip dari cache; trip di luar rentang cache diambil dari server. */
@@ -1273,7 +1273,7 @@ function tripDetailModal(id) {
         orderForm('Tambah Penumpang (walk-in)', res.fields, function (d) {
           d.trip_id = id;
           return call('addWalkIn', d).then(function () { toast('Penumpang ditambahkan.'); refresh(); });
-        }, function () { tripDetailModal(id); });
+        }, function () { tripDetailModal(id); }, '', true);
       };
       $('#slotBtn', body).onclick = function () { addSlotForm(t, refresh); };
     }
@@ -1296,10 +1296,11 @@ function tripDetailModal(id) {
 }
 
 /** Form isian order: nama + field dinamis. onSubmit(d) menerima {item_name, extra}. */
-function orderForm(title, fields, onSubmit, onBack, headerHtml) {
+function orderForm(title, fields, onSubmit, onBack, headerHtml, freeDetail) {
   var body = openModal(title,
     (headerHtml || '') +
     '<form id="oForm"><label>Nama penumpang / barang<input name="item_name" required></label>' +
+    (freeDetail ? '<label>Detail (opsional)<input name="detail" maxlength="200" placeholder="mis. no. HP, tujuan, keterangan"></label>' : '') +
     fields.map(function (f) {
       var req = f.required ? ' required' : '';
       var lbl = esc(f.label) + (f.required ? ' *' : '');
@@ -1315,6 +1316,7 @@ function orderForm(title, fields, onSubmit, onBack, headerHtml) {
   $('#oBack', body).onclick = function () { if (onBack) onBack(); else closeModal(); };
   bindForm($('#oForm', body), function (d) {
     var payload = { item_name: d.item_name, extra: {} };
+    if (freeDetail) payload.detail = d.detail || '';
     fields.forEach(function (f) { payload.extra[f.id] = d['f_' + f.id] || ''; });
     return onSubmit(payload);
   });
