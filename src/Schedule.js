@@ -188,6 +188,43 @@ function confirmedOrders_(tripId) {
   });
 }
 
+/** Order waiting list satu perjalanan, urut antrean (FIFO). */
+function waitingOrders_(tripId) {
+  return dbWhere_('Orders', function (o) {
+    return o.trip_id === tripId && o.status === ORDER_STATUS.WAITING;
+  }).sort(function (a, b) {
+    return String(a.queue_at || a.created_at).localeCompare(String(b.queue_at || b.created_at));
+  });
+}
+
+function countWaitingByTrip_() {
+  var counts = {};
+  dbAll_('Orders').forEach(function (o) {
+    if (o.status === ORDER_STATUS.WAITING) counts[o.trip_id] = (counts[o.trip_id] || 0) + 1;
+  });
+  return counts;
+}
+
+/**
+ * Naikkan order waiting list terdepan menjadi penumpang selama masih ada slot kosong.
+ * Hanya untuk trip aktif yang belum berangkat. Customer dinotifikasi.
+ */
+function promoteWaiting_(trip) {
+  if (!trip || trip.status !== TRIP_STATUS.ACTIVE || new Date() >= parseDT_(trip.depart_at)) return 0;
+  var free = Number(trip.slots) - confirmedOrders_(trip.id).length;
+  if (free <= 0) return 0;
+  var queue = waitingOrders_(trip.id).slice(0, free);
+  var label = tripLabel_(trip, lookupMaps_());
+  queue.forEach(function (o) {
+    dbUpdate_('Orders', o.id, { status: ORDER_STATUS.CONFIRMED });
+    if (o.customer_id) {
+      notify_(o.customer_id, 'Order naik dari waiting list',
+        'Order "' + o.item_name + '" pada perjalanan ' + label + ' kini berstatus confirmed.', trip.id, o.id);
+    }
+  });
+  return queue.length;
+}
+
 /**
  * Status trip untuk tampilan:
  * DIBATALKAN | BERANGKAT | BELUM_BUKA | TUTUP | PENUH | WAR | BUKA
@@ -209,11 +246,12 @@ function isWarActive_(trip, now) {
   return false;
 }
 
-function tripView_(trip, maps, confirmedCount, now) {
+function tripView_(trip, maps, confirmedCount, now, waitingCount) {
   var o = clean_(trip);
   o.slots = Number(trip.slots);
   o.booked = confirmedCount;
   o.remaining = Math.max(0, o.slots - confirmedCount);
+  o.waiting = waitingCount || 0;
   o.route_label = maps.routes[trip.route_id] || '-';
   o.type_label = maps.types[trip.order_type_id] || '-';
   o.state = tripState_(trip, confirmedCount, now);
@@ -235,12 +273,13 @@ function listTrips_(p) {
   var to = isDate_(p.to) ? p.to : addDays_(from, 14);
   var maps = lookupMaps_();
   var counts = countConfirmedByTrip_();
+  var waits = countWaitingByTrip_();
   var now = new Date();
   return dbAll_('Trips')
     .filter(function (t) {
       return t.date >= from && t.date <= to && (!p.order_type_id || t.order_type_id === p.order_type_id);
     })
-    .map(function (t) { return tripView_(t, maps, counts[t.id] || 0, now); })
+    .map(function (t) { return tripView_(t, maps, counts[t.id] || 0, now, waits[t.id] || 0); })
     .sort(function (a, b) { return a.depart_at.localeCompare(b.depart_at); });
 }
 
@@ -286,7 +325,11 @@ function saveTrip_(p) {
     note: str_(p.note)
   };
   validateTimes_(t, t.limit_mode);
-  if (cur) return clean_(dbUpdate_('Trips', cur.id, t));
+  if (cur) {
+    var saved = dbUpdate_('Trips', cur.id, t);
+    promoteWaiting_(saved);
+    return clean_(saved);
+  }
   t.id = genId_('TR');
   t.template_id = '';
   t.status = TRIP_STATUS.ACTIVE;
@@ -300,7 +343,9 @@ function addSlots_(p) {
   if (!trip) throw new Error('Perjalanan tidak ditemukan.');
   if (trip.status === TRIP_STATUS.CANCELLED) throw new Error('Perjalanan sudah dibatalkan.');
   var add = intIn_(p.add, 1, undefined, 'Jumlah tambahan slot');
-  return clean_(dbUpdate_('Trips', trip.id, { slots: String(Number(trip.slots) + add) }));
+  var updated = dbUpdate_('Trips', trip.id, { slots: String(Number(trip.slots) + add) });
+  promoteWaiting_(updated);
+  return clean_(updated);
 }
 
 /** Batalkan seluruh perjalanan, semua order aktif dibatalkan dan customer dinotifikasi. */
@@ -314,7 +359,7 @@ function cancelTrip_(actor, p) {
   var label = tripLabel_(trip, maps);
   var notified = {};
   var ts = nowStr_();
-  confirmedOrders_(trip.id).forEach(function (o) {
+  confirmedOrders_(trip.id).concat(waitingOrders_(trip.id)).forEach(function (o) {
     dbUpdate_('Orders', o.id, {
       status: ORDER_STATUS.CANCELLED_TRIP,
       cancelled_at: ts,
@@ -352,6 +397,7 @@ function ordersViewByTrip_(tripIds) {
     v.extra = parseExtra_(o.extra_json);
     v.customer_label = o.customer_id ? (users[o.customer_id] || o.customer_id) : 'Walk-in (operation)';
     v.created_by_label = users[o.created_by] || '';
+    v.queue_at = o.queue_at || o.created_at;
     (out[o.trip_id] = out[o.trip_id] || []).push(v);
   });
   Object.keys(out).forEach(function (k) {
@@ -377,5 +423,6 @@ function tripDetail_(p) {
   var orders = ordersViewByTrip_(ids)[trip.id] || [];
   var booked = orders.filter(function (o) { return o.status === ORDER_STATUS.CONFIRMED; }).length;
   var type = listOrderTypes_(true).filter(function (t) { return t.id === trip.order_type_id; })[0];
-  return { trip: tripView_(trip, maps, booked, new Date()), orders: orders, fields: type ? type.fields : [] };
+  var waiting = orders.filter(function (o) { return o.status === ORDER_STATUS.WAITING; }).length;
+  return { trip: tripView_(trip, maps, booked, new Date(), waiting), orders: orders, fields: type ? type.fields : [] };
 }

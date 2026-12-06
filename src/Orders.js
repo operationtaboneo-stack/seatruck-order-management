@@ -48,7 +48,8 @@ function createOrder_(user, p) {
   if (now > parseDT_(trip.close_at)) throw new Error('Masa order sudah berakhir (' + trip.close_at + ' WITA).');
 
   var confirmed = confirmedOrders_(trip.id);
-  if (confirmed.length >= Number(trip.slots)) throw new Error('Slot sudah penuh.');
+  // Slot penuh bukan alasan menolak: order masuk waiting list.
+  var isFull = confirmed.length >= Number(trip.slots);
 
   if (!isWarActive_(trip, now)) {
     var mine = confirmed.filter(function (o) { return o.customer_id === user.id; }).length;
@@ -73,8 +74,9 @@ function createOrder_(user, p) {
     reason: reason,
     detail: detail,
     extra_json: JSON.stringify(extra),
-    status: ORDER_STATUS.CONFIRMED,
+    status: isFull ? ORDER_STATUS.WAITING : ORDER_STATUS.CONFIRMED,
     source: 'CUSTOMER',
+    queue_at: nowStr_(),
     created_at: nowStr_(),
     created_by: user.id,
     cancelled_at: '',
@@ -87,15 +89,17 @@ function createOrder_(user, p) {
 function cancelMyOrder_(user, p) {
   var o = dbFind_('Orders', p.id);
   if (!o || o.customer_id !== user.id) throw new Error('Order tidak ditemukan.');
-  if (o.status !== ORDER_STATUS.CONFIRMED) throw new Error('Order sudah dibatalkan.');
+  if (o.status !== ORDER_STATUS.CONFIRMED && o.status !== ORDER_STATUS.WAITING) throw new Error('Order sudah dibatalkan.');
   var trip = dbFind_('Trips', o.trip_id);
   if (trip && new Date() >= parseDT_(trip.depart_at)) throw new Error('Perjalanan sudah berangkat, order tidak dapat dibatalkan.');
+  var wasConfirmed = o.status === ORDER_STATUS.CONFIRMED;
   dbUpdate_('Orders', o.id, {
     status: ORDER_STATUS.CANCELLED_BY_CUSTOMER,
     cancelled_at: nowStr_(),
     cancelled_by: user.id,
     cancel_reason: str_(p.reason)
   });
+  if (wasConfirmed) promoteWaiting_(trip);
   return true;
 }
 
@@ -105,11 +109,14 @@ function customerTrips_(user, p) {
   var now = new Date();
   var maps = lookupMaps_();
   var counts = countConfirmedByTrip_();
+  var waits = countWaitingByTrip_();
   var blockedUser = dbFind_('Users', user.id);
   var blocked = isBlocked_(blockedUser);
-  var mine = {};
+  var mine = {}, myWait = {};
   dbAll_('Orders').forEach(function (o) {
-    if (o.customer_id === user.id && o.status === ORDER_STATUS.CONFIRMED) mine[o.trip_id] = (mine[o.trip_id] || 0) + 1;
+    if (o.customer_id !== user.id) return;
+    if (o.status === ORDER_STATUS.CONFIRMED) mine[o.trip_id] = (mine[o.trip_id] || 0) + 1;
+    else if (o.status === ORDER_STATUS.WAITING) myWait[o.trip_id] = (myWait[o.trip_id] || 0) + 1;
   });
   return dbAll_('Trips')
     .filter(function (t) {
@@ -117,9 +124,13 @@ function customerTrips_(user, p) {
         (!p.date || t.date === p.date) && (!p.order_type_id || t.order_type_id === p.order_type_id);
     })
     .map(function (t) {
-      var v = tripView_(t, maps, counts[t.id] || 0, now);
+      var v = tripView_(t, maps, counts[t.id] || 0, now, waits[t.id] || 0);
       v.my_count = mine[t.id] || 0;
-      v.can_order = !blocked && ((v.state === 'BUKA' && v.my_count < 1) || v.state === 'WAR');
+      v.my_waiting = myWait[t.id] || 0;
+      v.is_full = v.booked >= v.slots;
+      // Saat penuh order tetap boleh (masuk waiting list); batas per customer hanya dihitung dari order confirmed.
+      var openState = v.state === 'BUKA' || v.state === 'WAR' || v.state === 'PENUH';
+      v.can_order = !blocked && openState && (isWarActive_(t, now) || v.my_count < 1);
       v.blocked = blocked;
       v.blocked_until = blocked ? blockedUser.blocked_until : '';
       return v;
@@ -143,7 +154,7 @@ function myOrders_(user) {
       v.route_label = maps.routes[t.route_id] || '-';
       v.type_label = maps.types[t.order_type_id] || '-';
       v.trip_status = t.status || '';
-      v.can_cancel = o.status === ORDER_STATUS.CONFIRMED && t.depart_at && now < parseDT_(t.depart_at);
+      v.can_cancel = (o.status === ORDER_STATUS.CONFIRMED || o.status === ORDER_STATUS.WAITING) && t.depart_at && now < parseDT_(t.depart_at);
       v.ticket_token = ticketToken_(o.id);
       return v;
     })
@@ -178,6 +189,7 @@ function verifyTicket_(code) {
   var owner = o.customer_id ? dbFind_('Users', o.customer_id) : null;
   var status;
   if (trip.status === TRIP_STATUS.CANCELLED || o.status === ORDER_STATUS.CANCELLED_TRIP) status = 'PERJALANAN_DIBATALKAN';
+  else if (o.status === ORDER_STATUS.WAITING) status = 'WAITING_LIST';
   else if (o.status !== ORDER_STATUS.CONFIRMED) status = 'DIBATALKAN';
   else if (trip.depart_at && new Date() >= parseDT_(trip.depart_at)) status = 'SUDAH_BERANGKAT';
   else status = 'VALID';
@@ -198,15 +210,12 @@ function verifyTicket_(code) {
   };
 }
 
-/** Operation menambah penumpang manual (nama bebas). Ditolak jika slot penuh. */
+/** Operation menambah penumpang manual (nama bebas). Jika slot penuh, masuk waiting list. */
 function addWalkIn_(actor, p) {
   var trip = dbFind_('Trips', p.trip_id);
   if (!trip) throw new Error('Perjalanan tidak ditemukan.');
   if (trip.status !== TRIP_STATUS.ACTIVE) throw new Error('Perjalanan sudah dibatalkan.');
-  var confirmed = confirmedOrders_(trip.id);
-  if (confirmed.length >= Number(trip.slots)) {
-    throw new Error('Slot penuh. Tambah slot atau batalkan order yang ada terlebih dahulu.');
-  }
+  var isFull = confirmedOrders_(trip.id).length >= Number(trip.slots);
   var itemName = str_(p.item_name);
   if (!itemName) throw new Error('Nama penumpang/barang wajib diisi.');
   var reason = requireReason_(p.reason);
@@ -220,8 +229,9 @@ function addWalkIn_(actor, p) {
     reason: reason,
     detail: detail,
     extra_json: JSON.stringify(extra),
-    status: ORDER_STATUS.CONFIRMED,
+    status: isFull ? ORDER_STATUS.WAITING : ORDER_STATUS.CONFIRMED,
     source: 'OPERATION',
+    queue_at: nowStr_(),
     created_at: nowStr_(),
     created_by: actor.id,
     cancelled_at: '',
@@ -230,20 +240,55 @@ function addWalkIn_(actor, p) {
   }));
 }
 
+/**
+ * Operation memindahkan order antara penumpang (CONFIRMED) dan waiting list (WAITING).
+ * p: {id, to: 'CONFIRMED' | 'WAITING'}. Tidak memicu auto-promote (pengaturan manual).
+ */
+function moveOrder_(actor, p) {
+  var o = dbFind_('Orders', p.id);
+  if (!o) throw new Error('Order tidak ditemukan.');
+  var to = p.to === 'WAITING' ? ORDER_STATUS.WAITING : (p.to === 'CONFIRMED' ? ORDER_STATUS.CONFIRMED : '');
+  if (!to) throw new Error('Tujuan pemindahan tidak valid.');
+  if (o.status !== ORDER_STATUS.CONFIRMED && o.status !== ORDER_STATUS.WAITING) throw new Error('Order sudah dibatalkan.');
+  if (o.status === to) return true;
+  var trip = dbFind_('Trips', o.trip_id);
+  if (!trip || trip.status !== TRIP_STATUS.ACTIVE) throw new Error('Perjalanan sudah dibatalkan.');
+  var label = tripLabel_(trip, lookupMaps_());
+  if (to === ORDER_STATUS.CONFIRMED) {
+    if (confirmedOrders_(trip.id).length >= Number(trip.slots)) {
+      throw new Error('Slot penuh. Pindahkan penumpang lain ke waiting list atau tambah slot terlebih dahulu.');
+    }
+    dbUpdate_('Orders', o.id, { status: to });
+    if (o.customer_id) {
+      notify_(o.customer_id, 'Order naik dari waiting list',
+        'Order "' + o.item_name + '" pada perjalanan ' + label + ' kini berstatus confirmed.', trip.id, o.id);
+    }
+  } else {
+    dbUpdate_('Orders', o.id, { status: to, queue_at: nowStr_() });
+    if (o.customer_id) {
+      notify_(o.customer_id, 'Order dipindah ke waiting list',
+        'Order "' + o.item_name + '" pada perjalanan ' + label + ' dipindahkan ke waiting list oleh operation.', trip.id, o.id);
+    }
+  }
+  return true;
+}
+
 /** Operation mengeluarkan / membatalkan order. Customer terkait mendapat notifikasi. */
 function removeOrder_(actor, p) {
   var o = dbFind_('Orders', p.id);
   if (!o) throw new Error('Order tidak ditemukan.');
-  if (o.status !== ORDER_STATUS.CONFIRMED) throw new Error('Order sudah dibatalkan.');
+  if (o.status !== ORDER_STATUS.CONFIRMED && o.status !== ORDER_STATUS.WAITING) throw new Error('Order sudah dibatalkan.');
   var reason = str_(p.reason);
+  var wasConfirmed = o.status === ORDER_STATUS.CONFIRMED;
   dbUpdate_('Orders', o.id, {
     status: ORDER_STATUS.CANCELLED_BY_OPERATION,
     cancelled_at: nowStr_(),
     cancelled_by: actor.id,
     cancel_reason: reason
   });
+  var trip = dbFind_('Trips', o.trip_id);
+  if (wasConfirmed) promoteWaiting_(trip);
   if (o.customer_id) {
-    var trip = dbFind_('Trips', o.trip_id);
     var label = trip ? tripLabel_(trip, lookupMaps_()) : '';
     notify_(o.customer_id, 'Order dibatalkan oleh operation',
       'Order "' + o.item_name + '" pada perjalanan ' + label + ' dibatalkan oleh operation.' +

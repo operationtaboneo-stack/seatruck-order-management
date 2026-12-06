@@ -9,7 +9,7 @@ var SYNC_MS = 30000; // refresh data di belakang layar
 var DAYS = { 1: 'Sen', 2: 'Sel', 3: 'Rab', 4: 'Kam', 5: 'Jum', 6: 'Sab', 7: 'Min' };
 var LIMIT_LABEL = { MAX1: 'Max 1 / customer', MAX1_THEN_WAR: 'Max 1, lalu war', WAR: 'War sejak awal' };
 var STATE_LABEL = { BUKA: 'Buka', WAR: 'War', BELUM_BUKA: 'Belum buka', TUTUP: 'Tutup', PENUH: 'Penuh', BERANGKAT: 'Sudah berangkat', DIBATALKAN: 'Dibatalkan' };
-var ORDER_LABEL = { CONFIRMED: 'Confirmed', CANCELLED_BY_CUSTOMER: 'Dibatalkan customer', CANCELLED_BY_OPERATION: 'Dibatalkan operation', CANCELLED_TRIP: 'Perjalanan dibatalkan' };
+var ORDER_LABEL = { CONFIRMED: 'Confirmed', WAITING: 'Waiting List', CANCELLED_BY_CUSTOMER: 'Dibatalkan customer', CANCELLED_BY_OPERATION: 'Dibatalkan operation', CANCELLED_TRIP: 'Perjalanan dibatalkan' };
 var ROLE_LABEL = { admin: 'Admin', operation: 'Operation', customer: 'Customer (Fleet)', seatruck: 'Seatruck (Kru)' };
 var DLV_LABEL = { PENDING_APPROVAL: 'Menunggu persetujuan', REQUESTED: 'Diajukan', ASSIGNED: 'Ditugaskan', PICKED_UP: 'Diambil',
   DELIVERED: 'Diantar', CANCELLED: 'Dibatalkan', REJECTED: 'Ditolak', FAILED: 'Gagal' };
@@ -43,7 +43,7 @@ var PAGE_SUB = {
 };
 var DAYS_LONG = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-var SHORT_ORDER = { CONFIRMED: 'Confirmed', CANCELLED_BY_CUSTOMER: 'Dibatalkan', CANCELLED_BY_OPERATION: 'Dikeluarkan', CANCELLED_TRIP: 'Trip batal' };
+var SHORT_ORDER = { CONFIRMED: 'Confirmed', WAITING: 'Waiting', CANCELLED_BY_CUSTOMER: 'Dibatalkan', CANCELLED_BY_OPERATION: 'Dikeluarkan', CANCELLED_TRIP: 'Trip batal' };
 var LIST_COLORS = ['#2f8f5b', '#6c5ce7', '#f5a524', '#0ea5e9', '#e5484d', '#14b8a6'];
 
 /* ----------------------------- ikon (SVG inline) ----------------------------- */
@@ -1364,7 +1364,18 @@ function tripDetailModal(id) {
     var t = res.trip, orders = res.orders;
     var isOps = S.user.role === 'operation';
     var active = t.status !== 'CANCELLED' && isOps;
-    var no = 0;
+    var passengers = orders.filter(function (o) { return o.status === 'CONFIRMED'; });
+    var waiting = orders.filter(function (o) { return o.status === 'WAITING'; })
+      .sort(function (a, b) { return String(a.queue_at || a.created_at).localeCompare(String(b.queue_at || b.created_at)); });
+    var history = orders.filter(function (o) { return o.status !== 'CONFIRMED' && o.status !== 'WAITING'; });
+    var dragCard = function (o, to, n) {
+      return '<div class="dd-card" data-oid="' + esc(o.id) + '"' + (active ? ' draggable="true"' : '') + '>' +
+        '<div class="dd-main"><span class="dd-no">' + n + '</span><b>' + esc(o.item_name) + '</b></div>' +
+        '<div class="dd-sub">' + reasonDetailText(o) + extraText(o.extra) + '</div>' +
+        '<div class="dd-meta">' + esc(o.customer_label) + ' · ' + esc(String(o.created_at).slice(0, 16)) + '</div>' +
+        (active ? '<div class="dd-act"><button class="btn small" data-mv="' + esc(o.id) + '" data-to="' + to + '">' + (to === 'WAITING' ? '→ Waiting List' : '→ Penumpang') + '</button>' +
+          '<button class="btn small danger" data-remove="' + esc(o.id) + '">Keluarkan</button></div>' : '') + '</div>';
+    };
     var body = openModal('Detail Perjalanan',
       '<div class="kv"><div>Berangkat</div><div><b>' + esc(fmtDate(t.depart_at)) + '</b> WITA</div>' +
       '<div>Jenis / Rute</div><div>' + esc(t.type_label) + ' · ' + esc(t.route_label) + '</div>' +
@@ -1375,41 +1386,79 @@ function tripDetailModal(id) {
       (t.note ? '<div>Catatan</div><div>' + esc(t.note) + '</div>' : '') + '</div>' +
       '<div class="toolbar">' + (active ? '<button class="btn primary" id="walkBtn">+ Tambah Penumpang</button><button class="btn" id="slotBtn">+ Slot</button>' : '') +
       '<button class="btn" id="manifestBtn">' + icon('printer') + ' Cetak Manifest</button></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>#</th><th>Nama penumpang/barang</th><th>Reason / Detail</th><th>Customer</th><th>Dibuat</th><th>Status</th><th></th></tr></thead><tbody>' +
-      (orders.length ? orders.map(function (o) {
-        var ok = o.status === 'CONFIRMED';
-        return '<tr class="' + (ok ? '' : 'dim') + '"><td>' + (ok ? ++no : '') + '</td><td>' + esc(o.item_name) + '</td><td>' + reasonDetailText(o) + extraText(o.extra) + '</td><td>' +
-          esc(o.customer_label) + '</td><td>' + esc(o.created_at) + '</td><td>' + pill(o.status, ORDER_LABEL[o.status]) +
-          (o.cancel_reason ? '<br><span class="muted">' + esc(o.cancel_reason) + '</span>' : '') + '</td><td>' +
-          (ok && isOps ? '<button class="btn small danger" data-remove="' + esc(o.id) + '">Keluarkan</button>' : '') + '</td></tr>';
-      }).join('') : '<tr><td colspan="7" class="empty">Belum ada order.</td></tr>') + '</tbody></table></div>', { wide: true, noFocus: true });
+      (active ? '<p class="muted dd-hint">Seret kartu antar kolom: Penumpang ↔ Waiting List, atau ke zona Keluarkan. Slot penuh → order baru masuk waiting list.</p>' : '') +
+      '<div class="dd-board">' +
+      '<div class="dd-col" data-zone="CONFIRMED"><div class="dd-head">Penumpang <span class="pill CONFIRMED">' + passengers.length + ' / ' + t.slots + '</span></div>' +
+      (passengers.length ? passengers.map(function (o, i) { return dragCard(o, 'WAITING', i + 1); }).join('') : '<div class="dd-empty">Belum ada penumpang.</div>') + '</div>' +
+      '<div class="dd-col wait" data-zone="WAITING"><div class="dd-head">Waiting List <span class="pill WAITING">' + waiting.length + '</span></div>' +
+      (waiting.length ? waiting.map(function (o, i) { return dragCard(o, 'CONFIRMED', i + 1); }).join('') : '<div class="dd-empty">Waiting list kosong.</div>') + '</div>' +
+      (active ? '<div class="dd-col out" data-zone="REMOVE"><div class="dd-head">Keluarkan</div><div class="dd-empty">Seret ke sini untuk mengeluarkan order.</div></div>' : '') +
+      '</div>' +
+      (history.length ? '<details class="dd-history"><summary>Riwayat dibatalkan / dikeluarkan (' + history.length + ')</summary><div class="table-wrap"><table><tbody>' +
+        history.map(function (o) {
+          return '<tr class="dim"><td>' + esc(o.item_name) + '</td><td>' + reasonDetailText(o) + '</td><td>' + esc(o.customer_label) + '</td><td>' +
+            pill(o.status, ORDER_LABEL[o.status]) + (o.cancel_reason ? '<br><span class="muted">' + esc(o.cancel_reason) + '</span>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div></details>' : ''), { wide: true, noFocus: true });
     var refresh = function () { tripDetailModal(id); loadTripList(); };
     $('#manifestBtn', body).onclick = function () { manifestModal(t, orders, function () { tripDetailModal(id); }); };
     if (active) {
       $('#walkBtn', body).onclick = function () {
-        if (t.remaining <= 0) { toast('Slot penuh. Tambah slot atau batalkan order yang ada terlebih dahulu.', true); return; }
-        orderForm('Tambah Penumpang (walk-in)', res.fields, function (d) {
+        orderForm(t.remaining <= 0 ? 'Tambah ke Waiting List (slot penuh)' : 'Tambah Penumpang (walk-in)', res.fields, function (d) {
           d.trip_id = id;
-          return call('addWalkIn', d).then(function () { toast('Penumpang ditambahkan.'); refresh(); });
+          return call('addWalkIn', d).then(function () { toast(t.remaining <= 0 ? 'Ditambahkan ke waiting list.' : 'Penumpang ditambahkan.'); refresh(); });
         }, function () { tripDetailModal(id); }, '');
       };
       $('#slotBtn', body).onclick = function () { addSlotForm(t, refresh); };
     }
-    $all('[data-remove]', body).forEach(function (b) {
-      b.onclick = function () {
-        var o = orders.filter(function (x) { return x.id === b.dataset.remove; })[0];
-        var mb = openModal('Keluarkan Order',
-          '<p>Keluarkan <b>' + esc(o.item_name) + '</b> (' + esc(o.customer_label) + ') dari perjalanan ini?' +
-          (o.customer_id ? ' Customer akan mendapat notifikasi.' : '') + '</p>' +
-          '<form id="roForm"><label>Alasan (opsional)<textarea name="reason"></textarea></label>' +
-          '<div class="form-actions"><button type="button" class="btn" id="roBack">Kembali</button><button class="btn danger" type="submit">Keluarkan</button></div></form>');
-        $('#roBack', mb).onclick = function () { tripDetailModal(id); };
-        bindForm($('#roForm', mb), function (d) {
-          d.id = o.id;
-          return call('removeOrder', d).then(function () { toast('Order dikeluarkan.'); refresh(); });
+    var byId = function (oid) { return orders.filter(function (x) { return x.id === oid; })[0]; };
+    var moveTo = function (oid, to) {
+      var o = byId(oid);
+      if (!o || o.status === to) return;
+      return call('moveOrder', { id: oid, to: to }).then(function () {
+        toast(to === 'WAITING' ? 'Dipindah ke waiting list.' : 'Dipindah ke penumpang.');
+        refresh();
+      }).catch(function () {});
+    };
+    if (active) {
+      $all('[data-mv]', body).forEach(function (b) { b.onclick = function () { moveTo(b.dataset.mv, b.dataset.to); }; });
+      var dragging = null;
+      $all('.dd-card', body).forEach(function (c) {
+        c.addEventListener('dragstart', function (e) {
+          dragging = c.dataset.oid; c.classList.add('dragging');
+          try { e.dataTransfer.setData('text/plain', dragging); e.dataTransfer.effectAllowed = 'move'; } catch (x) {}
         });
-      };
-    });
+        c.addEventListener('dragend', function () {
+          dragging = null; c.classList.remove('dragging');
+          $all('.dd-col', body).forEach(function (z) { z.classList.remove('over'); });
+        });
+      });
+      $all('.dd-col', body).forEach(function (z) {
+        z.addEventListener('dragover', function (e) { if (dragging) { e.preventDefault(); z.classList.add('over'); } });
+        z.addEventListener('dragleave', function (e) { if (!z.contains(e.relatedTarget)) z.classList.remove('over'); });
+        z.addEventListener('drop', function (e) {
+          e.preventDefault(); z.classList.remove('over');
+          var oid = dragging || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+          dragging = null;
+          if (!oid) return;
+          if (z.dataset.zone === 'REMOVE') removeDialog(oid); else moveTo(oid, z.dataset.zone);
+        });
+      });
+    }
+    $all('[data-remove]', body).forEach(function (b) { b.onclick = function () { removeDialog(b.dataset.remove); }; });
+    var removeDialog = function (oid) {
+      var o = byId(oid);
+      if (!o) return;
+      var mb = openModal('Keluarkan Order',
+        '<p>Keluarkan <b>' + esc(o.item_name) + '</b> (' + esc(o.customer_label) + ') dari perjalanan ini?' +
+        (o.customer_id ? ' Customer akan mendapat notifikasi.' : '') + '</p>' +
+        '<form id="roForm"><label>Alasan (opsional)<textarea name="reason"></textarea></label>' +
+        '<div class="form-actions"><button type="button" class="btn" id="roBack">Kembali</button><button class="btn danger" type="submit">Keluarkan</button></div></form>');
+      $('#roBack', mb).onclick = function () { tripDetailModal(id); };
+      bindForm($('#roForm', mb), function (d) {
+        d.id = o.id;
+        return call('removeOrder', d).then(function () { toast('Order dikeluarkan.'); refresh(); });
+      });
+    };
   });
 }
 
@@ -1477,11 +1526,11 @@ function loadSchedule() {
       if (t.state === 'BELUM_BUKA') info = 'Order dibuka ' + fmtDate(t.open_at);
       else if (t.state === 'BUKA' || t.state === 'WAR' || t.state === 'PENUH') info = 'Order ditutup ' + fmtDate(t.close_at);
       else if (t.state === 'TUTUP') info = 'Masa order berakhir ' + fmtDate(t.close_at);
-      var btnLabel = 'Order';
+      var btnLabel = t.is_full ? 'Masuk Waiting List' : 'Order';
       var reason = '';
       if (!t.can_order) {
         if (t.blocked) reason = 'Akun diblokir';
-        else if (t.state === 'BUKA' && t.my_count >= 1) reason = t.limit_mode === 'MAX1_THEN_WAR' ? 'Sudah order. Tambahan saat war ' + fmtDate(t.war_at) : 'Batas 1 order tercapai';
+        else if ((t.state === 'BUKA' || t.state === 'PENUH') && t.my_count >= 1) reason = t.limit_mode === 'MAX1_THEN_WAR' ? 'Sudah order. Tambahan saat war ' + fmtDate(t.war_at) : 'Batas 1 order tercapai';
         else reason = STATE_LABEL[t.state];
       }
       return '<div class="trip-card deco-card s-' + esc(t.state) + '">' + cardDecor('ship') +
@@ -1491,6 +1540,7 @@ function loadSchedule() {
         (t.limit_mode === 'MAX1_THEN_WAR' ? ' <span class="t-meta">war ' + esc(fmtDate(t.war_at)) + '</span>' : '') + '</div>' +
         seatBar(t.booked, t.slots) + '<div class="t-meta">Sisa slot <b>' + t.remaining + '</b> dari ' + t.slots +
         (t.my_count ? ' · Order Anda: <b>' + t.my_count + '</b>' : '') + '</div>' +
+        (t.waiting || t.my_waiting ? '<div class="t-meta">Waiting list: <b>' + (t.waiting || 0) + '</b>' + (t.my_waiting ? ' · milik Anda: <b>' + t.my_waiting + '</b>' : '') + '</div>' : '') +
         (info ? '<div class="t-meta">' + esc(info) + '</div>' : '') + (t.note ? '<div class="t-meta">' + esc(t.note) + '</div>' : '') +
         '<button class="btn ' + (t.can_order ? 'primary' : '') + '" data-order="' + esc(t.id) + '"' + (t.can_order ? '' : ' disabled') + '>' +
         esc(t.can_order ? btnLabel : reason) + '</button></div>';
@@ -1506,16 +1556,21 @@ function loadSchedule() {
 /** Form order customer untuk satu perjalanan; after() dipanggil setelah order berhasil. */
 function openOrderForTrip(t, after) {
   var type = S.orderTypes.filter(function (x) { return x.id === t.order_type_id; })[0];
-  orderForm('Buat Order', type ? type.fields : [], function (d) {
+  orderForm(t.is_full ? 'Masuk Waiting List' : 'Buat Order', type ? type.fields : [], function (d) {
     d.trip_id = t.id;
     return call('createOrder', d).then(function (res) {
       closeModal();
-      toast('Order berhasil (confirmed).');
       if (after) after();
+      if (res && res.status === 'WAITING') {
+        toast('Slot penuh. Order Anda masuk waiting list.');
+        return;
+      }
+      toast('Order berhasil (confirmed).');
       var o = res && ((S.data && S.data.my_orders) || []).filter(function (x) { return x.id === res.id; })[0];
       if (o) ticketModal(o, true);
     });
-  }, null, '<p><b>' + esc(fmtDate(t.depart_at)) + '</b> WITA · ' + esc(t.route_label) + ' · ' + esc(t.type_label) + '</p>');
+  }, null, '<p><b>' + esc(fmtDate(t.depart_at)) + '</b> WITA · ' + esc(t.route_label) + ' · ' + esc(t.type_label) + '</p>' +
+    (t.is_full ? '<div class="form-banner urgent">' + icon('alert') + '<div>Slot penuh. Order Anda masuk <b>waiting list</b> dan otomatis naik jika ada slot kosong.</div></div>' : ''));
 }
 
 /* ====================== CUSTOMER: ORDER SAYA ====================== */
@@ -3245,6 +3300,7 @@ var VIEWS = {
 var VERIFY_META = {
   VALID: { cls: 'ok', icon: 'check', title: 'TIKET VALID', sub: 'Tiket sah dan dapat digunakan.' },
   SUDAH_BERANGKAT: { cls: 'gray', icon: 'clock', title: 'SUDAH BERANGKAT', sub: 'Perjalanan untuk tiket ini sudah berangkat.' },
+  WAITING_LIST: { cls: 'warn', icon: 'clock', title: 'WAITING LIST', sub: 'Order ini masih di waiting list dan belum menjadi tiket yang berlaku.' },
   DIBATALKAN: { cls: 'bad', icon: 'x', title: 'TIKET DIBATALKAN', sub: 'Order ini sudah dibatalkan dan tidak berlaku.' },
   PERJALANAN_DIBATALKAN: { cls: 'bad', icon: 'x', title: 'PERJALANAN DIBATALKAN', sub: 'Perjalanan untuk tiket ini dibatalkan oleh operation.' },
   INVALID: { cls: 'warn', icon: 'alert', title: 'TIDAK VALID', sub: 'Tiket tidak ditemukan atau kode tidak sah.' },

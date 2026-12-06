@@ -34,6 +34,7 @@ var LIMIT_MODES = ['MAX1', 'MAX1_THEN_WAR', 'WAR'];
 
 var ORDER_STATUS = {
   CONFIRMED: 'CONFIRMED',
+  WAITING: 'WAITING',
   CANCELLED_BY_CUSTOMER: 'CANCELLED_BY_CUSTOMER',
   CANCELLED_BY_OPERATION: 'CANCELLED_BY_OPERATION',
   CANCELLED_TRIP: 'CANCELLED_TRIP'
@@ -78,7 +79,7 @@ var SCHEMA = {
   Trips: ['id', 'template_id', 'date', 'depart_time', 'depart_at', 'order_type_id', 'route_id',
           'slots', 'open_at', 'close_at', 'limit_mode', 'war_at', 'note', 'status', 'cancel_reason'],
   Orders: ['id', 'trip_id', 'customer_id', 'item_name', 'extra_json', 'status', 'source',
-           'created_at', 'created_by', 'cancelled_at', 'cancelled_by', 'cancel_reason', 'reason', 'detail'],
+           'created_at', 'created_by', 'cancelled_at', 'cancelled_by', 'cancel_reason', 'reason', 'detail', 'queue_at'],
   Notifications: ['id', 'user_id', 'title', 'message', 'trip_id', 'order_id', 'created_at', 'read'],
   Sites: ['id', 'name', 'active', 'deleted_at'],
   DeliverySchedules: ['id', 'site_id', 'days_of_week', 'cutoff_offset_days', 'cutoff_time', 'seatruck_id',

@@ -59,7 +59,7 @@ function opsDashboard_() {
   var weekIds = {};
   weekTrips.forEach(function (t) { weekIds[t.id] = true; });
   var cancelledWeek = dbWhere_('Orders', function (o) {
-    return weekIds[o.trip_id] && o.status !== ORDER_STATUS.CONFIRMED;
+    return weekIds[o.trip_id] && o.status !== ORDER_STATUS.CONFIRMED && o.status !== ORDER_STATUS.WAITING;
   }).length;
 
   var upcoming = trips

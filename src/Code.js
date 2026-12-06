@@ -86,6 +86,7 @@ var ACTIONS_ = {
   addSlots: { roles: ['operation'], write: true, fn: function (u, p) { return addSlots_(p); } },
   cancelTrip: { roles: ['operation'], write: true, fn: function (u, p) { return cancelTrip_(u, p); } },
   addWalkIn: { roles: ['operation'], write: true, fn: function (u, p) { return addWalkIn_(u, p); } },
+  moveOrder: { roles: ['operation'], write: true, fn: function (u, p) { return moveOrder_(u, p); } },
   removeOrder: { roles: ['operation'], write: true, fn: function (u, p) { return removeOrder_(u, p); } },
 
   // ---- customer ----
