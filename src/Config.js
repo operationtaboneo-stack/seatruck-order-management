@@ -67,7 +67,8 @@ var DELIVERY_KINDS = ['BARANG', 'ORANG'];
 /** Struktur sheet (baris 1 = header). */
 var SCHEMA = {
   Users: ['id', 'username', 'password_hash', 'salt', 'role', 'display_name', 'active',
-          'must_change_password', 'created_at', 'deleted_at'],
+          'must_change_password', 'created_at', 'deleted_at', 'blocked_until', 'block_reason', 'blocked_by'],
+  OrderReasons: ['id', 'name', 'active', 'sort', 'deleted_at'],
   OrderTypes: ['id', 'name', 'active'],
   OrderTypeFields: ['id', 'order_type_id', 'label', 'type', 'options', 'required', 'sort'],
   Routes: ['id', 'origin', 'destination', 'active', 'deleted_at'],
@@ -77,7 +78,7 @@ var SCHEMA = {
   Trips: ['id', 'template_id', 'date', 'depart_time', 'depart_at', 'order_type_id', 'route_id',
           'slots', 'open_at', 'close_at', 'limit_mode', 'war_at', 'note', 'status', 'cancel_reason'],
   Orders: ['id', 'trip_id', 'customer_id', 'item_name', 'extra_json', 'status', 'source',
-           'created_at', 'created_by', 'cancelled_at', 'cancelled_by', 'cancel_reason'],
+           'created_at', 'created_by', 'cancelled_at', 'cancelled_by', 'cancel_reason', 'reason', 'detail'],
   Notifications: ['id', 'user_id', 'title', 'message', 'trip_id', 'order_id', 'created_at', 'read'],
   Sites: ['id', 'name', 'active', 'deleted_at'],
   DeliverySchedules: ['id', 'site_id', 'days_of_week', 'cutoff_offset_days', 'cutoff_time', 'seatruck_id',

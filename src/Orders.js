@@ -37,6 +37,8 @@ function validateExtra_(fields, extra) {
 
 /** Customer membuat order (1 order = 1 slot). p: {trip_id, item_name, extra} */
 function createOrder_(user, p) {
+  var me = dbFind_('Users', user.id);
+  if (isBlocked_(me)) throw new Error(blockMessage_(me));
   var trip = dbFind_('Trips', p.trip_id);
   if (!trip) throw new Error('Perjalanan tidak ditemukan.');
   var now = new Date();
@@ -59,6 +61,8 @@ function createOrder_(user, p) {
 
   var itemName = str_(p.item_name);
   if (!itemName) throw new Error('Nama penumpang/barang wajib diisi.');
+  var reason = requireReason_(p.reason);
+  var detail = str_(p.detail).slice(0, 200);
   var extra = validateExtra_(fieldsForType_(trip.order_type_id), p.extra);
 
   return clean_(dbInsert_('Orders', {
@@ -66,6 +70,8 @@ function createOrder_(user, p) {
     trip_id: trip.id,
     customer_id: user.id,
     item_name: itemName,
+    reason: reason,
+    detail: detail,
     extra_json: JSON.stringify(extra),
     status: ORDER_STATUS.CONFIRMED,
     source: 'CUSTOMER',
@@ -99,6 +105,8 @@ function customerTrips_(user, p) {
   var now = new Date();
   var maps = lookupMaps_();
   var counts = countConfirmedByTrip_();
+  var blockedUser = dbFind_('Users', user.id);
+  var blocked = isBlocked_(blockedUser);
   var mine = {};
   dbAll_('Orders').forEach(function (o) {
     if (o.customer_id === user.id && o.status === ORDER_STATUS.CONFIRMED) mine[o.trip_id] = (mine[o.trip_id] || 0) + 1;
@@ -111,7 +119,9 @@ function customerTrips_(user, p) {
     .map(function (t) {
       var v = tripView_(t, maps, counts[t.id] || 0, now);
       v.my_count = mine[t.id] || 0;
-      v.can_order = (v.state === 'BUKA' && v.my_count < 1) || v.state === 'WAR';
+      v.can_order = !blocked && ((v.state === 'BUKA' && v.my_count < 1) || v.state === 'WAR');
+      v.blocked = blocked;
+      v.blocked_until = blocked ? blockedUser.blocked_until : '';
       return v;
     })
     .sort(function (a, b) { return a.depart_at.localeCompare(b.depart_at); });
@@ -199,14 +209,16 @@ function addWalkIn_(actor, p) {
   }
   var itemName = str_(p.item_name);
   if (!itemName) throw new Error('Nama penumpang/barang wajib diisi.');
+  var reason = requireReason_(p.reason);
   var extra = validateExtra_(fieldsForType_(trip.order_type_id), p.extra);
   var detail = str_(p.detail).slice(0, 200);
-  if (detail) extra['Detail'] = detail;
   return clean_(dbInsert_('Orders', {
     id: genId_('OR'),
     trip_id: trip.id,
     customer_id: '',
     item_name: itemName,
+    reason: reason,
+    detail: detail,
     extra_json: JSON.stringify(extra),
     status: ORDER_STATUS.CONFIRMED,
     source: 'OPERATION',

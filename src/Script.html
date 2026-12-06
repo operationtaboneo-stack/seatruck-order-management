@@ -18,15 +18,17 @@ var NOTIF_ROLES = ['customer', 'seatruck', 'operation'];
 var FIELD_TYPE_LABEL = { text: 'Teks', number: 'Angka', select: 'Pilihan (dropdown)', date: 'Tanggal' };
 
 var NAV = {
-  admin: [['dashboard', 'Dashboard'], ['users', 'User'], ['types', 'Jenis Order'], ['routes', 'Rute & Site']],
-  operation: [['dashboard', 'Dashboard'], ['trips', 'Perjalanan'], ['myorders', 'Order Saya'], ['templates', 'Jadwal Rutin'], ['delivery', 'Pengantaran'],
-    ['routes', 'Rute & Site'], ['notifs', 'Notifikasi']],
+  admin: [['dashboard', 'Dashboard'], ['users', 'User'], ['types', 'Jenis Order'], ['reasons', 'Reason Order'], ['routes', 'Rute & Site']],
+  operation: [['dashboard', 'Dashboard'], ['trips', 'Perjalanan'], ['myorders', 'Order Saya'], ['customers', 'Customer'], ['templates', 'Jadwal Rutin'], ['delivery', 'Pengantaran'],
+    ['reasons', 'Reason Order'], ['routes', 'Rute & Site'], ['notifs', 'Notifikasi']],
   customer: [['dashboard', 'Dashboard'], ['schedule', 'Jadwal'], ['myorders', 'Order Saya'], ['cdelivery', 'Pengantaran'], ['notifs', 'Notifikasi']],
   seatruck: [['dashboard', 'Dashboard'], ['tasks', 'Tugas Antar'], ['trips', 'Semua Order'], ['notifs', 'Notifikasi']]
 };
-var NAV_ICON = { dashboard: 'dashboard', users: 'users', types: 'types', routes: 'routes', trips: 'ship', templates: 'templates',
+var NAV_ICON = { reasons: 'clipboard', customers: 'users', dashboard: 'dashboard', users: 'users', types: 'types', routes: 'routes', trips: 'ship', templates: 'templates',
   schedule: 'calendar', myorders: 'clipboard', notifs: 'bell', delivery: 'truck', cdelivery: 'truck', tasks: 'package' };
 var PAGE_SUB = {
+  reasons: 'Daftar alasan order yang wajib dipilih saat membuat order.',
+  customers: 'Semua customer (fleet). Blokir customer untuk jangka waktu tertentu agar tidak bisa order.',
   users: 'Kelola akun admin, operation, customer (fleet), dan kru seatruck.',
   types: 'Atur jenis order beserta field tambahan untuk setiap jenis.',
   routes: 'Daftar rute penyeberangan dan site tempat pengantaran antar fleet.',
@@ -972,6 +974,108 @@ function viewRoutes() {
   });
 }
 
+/* ============================ REASON ORDER ============================ */
+function viewReasons() {
+  cached('reasons').then(function (reasons) {
+    var m = setMain(
+      '<div class="section-title"><h2>Reason Order</h2><button class="btn primary" id="addReason">' + icon('plus') + ' Tambah Reason</button></div>' +
+      '<div class="card table-wrap"><table><thead><tr><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>' +
+      (reasons.length ? reasons.map(function (r) {
+        return '<tr class="' + (r.active ? '' : 'dim') + '"><td><b>' + esc(r.name) + '</b></td><td><span class="live-dot' + (r.active ? '' : ' off') + '"><i></i>' +
+          (r.active ? 'Aktif' : 'Nonaktif') + '</span></td><td class="actions"><button class="btn small" data-ereason="' + esc(r.id) + '">' + icon('edit') + ' Edit</button>' +
+          '<button class="btn small danger" data-dreason="' + esc(r.id) + '">' + icon('trash') + ' Hapus</button></td></tr>';
+      }).join('') : '<tr><td colspan="3">' + emptyBox('clipboard', 'Belum ada reason. Tambahkan agar order bisa dibuat.') + '</td></tr>') + '</tbody></table></div>');
+    var find = function (id) { return reasons.filter(function (x) { return x.id === id; })[0]; };
+    $('#addReason', m).onclick = function () { orderReasonForm(null); };
+    $all('[data-ereason]', m).forEach(function (b) { b.onclick = function () { orderReasonForm(find(b.dataset.ereason)); }; });
+    $all('[data-dreason]', m).forEach(function (b) {
+      b.onclick = function () {
+        var r = find(b.dataset.dreason);
+        confirmDelete('Hapus Reason', 'Hapus reason <b>' + esc(r.name) + '</b>?', 'deleteReason', r.id, 'Reason', function () { if (S.view === 'reasons') viewReasons(); });
+      };
+    });
+  });
+}
+
+function orderReasonForm(r) {
+  var isNew = !r;
+  r = r || { name: '', active: true };
+  var body = openModal(isNew ? 'Tambah Reason' : 'Edit Reason',
+    '<form id="rsForm"><label>Nama reason<input name="name" value="' + esc(r.name) + '" maxlength="100" placeholder="mis. Rotasi kerja" required></label>' +
+    '<label class="check"><input type="checkbox" name="active"' + (r.active ? ' checked' : '') + '>Aktif</label>' +
+    '<div class="form-actions"><button type="button" class="btn" data-close>Batal</button><button class="btn primary" type="submit">Simpan</button></div></form>');
+  bindForm($('#rsForm', body), function (d) {
+    if (!isNew) d.id = r.id;
+    return call('saveReason', d).then(function () { closeModal(); toast('Reason disimpan.'); if (S.view === 'reasons') viewReasons(); });
+  });
+}
+
+/* ============================ CUSTOMER (operation) ============================ */
+var custQuery = '';
+
+function viewCustomers() {
+  cached('customers').then(function (all) {
+    var m = setMain(
+      '<div class="section-title"><h2>Customer</h2></div>' +
+      '<div class="toolbar"><label>Cari<input id="custQ" placeholder="Nama atau username" value="' + esc(custQuery) + '"></label></div>' +
+      '<div class="card table-wrap" id="custList"></div>');
+    var draw = function () {
+      var q = custQuery.toLowerCase();
+      var list = all.filter(function (c) { return !q || (c.display_name + ' ' + c.username).toLowerCase().indexOf(q) >= 0; });
+      var el = $('#custList');
+      if (!el) return;
+      el.innerHTML = '<table><thead><tr><th>Customer</th><th>Order</th><th>Order terakhir</th><th>Status</th><th></th></tr></thead><tbody>' +
+        (list.length ? list.map(function (c) {
+          var st = c.blocked
+            ? '<span class="pill CANCELLED_BY_OPERATION">Diblokir s/d ' + esc(c.blocked_until) + '</span>' + (c.block_reason ? '<br><span class="muted">' + esc(c.block_reason) + '</span>' : '')
+            : '<span class="live-dot' + (c.active ? '' : ' off') + '"><i></i>' + (c.active ? 'Aktif' : 'Nonaktif') + '</span>';
+          return '<tr class="' + (c.active ? '' : 'dim') + '"><td><b>' + esc(c.display_name) + '</b><br><span class="muted">' + esc(c.username) + '</span></td><td>' + c.order_count +
+            '</td><td>' + esc(String(c.last_order_at).slice(0, 16) || '-') + '</td><td>' + st + '</td><td class="actions">' +
+            (c.blocked ? '<button class="btn small" data-unblock="' + esc(c.id) + '">Buka Blokir</button>'
+              : '<button class="btn small danger" data-block="' + esc(c.id) + '">Blokir</button>') + '</td></tr>';
+        }).join('') : '<tr><td colspan="5">' + emptyBox('users', 'Tidak ada customer.') + '</td></tr>') + '</tbody></table>';
+      $all('[data-block]', el).forEach(function (b) {
+        b.onclick = function () { blockForm(all.filter(function (x) { return x.id === b.dataset.block; })[0]); };
+      });
+      $all('[data-unblock]', el).forEach(function (b) {
+        b.onclick = function () {
+          var c = all.filter(function (x) { return x.id === b.dataset.unblock; })[0];
+          if (!confirm('Buka blokir ' + c.display_name + '?')) return;
+          call('unblockCustomer', { id: c.id }).then(function () { toast('Blokir dibuka.'); if (S.view === 'customers') viewCustomers(); });
+        };
+      });
+    };
+    $('#custQ', m).oninput = function (e) { custQuery = e.target.value; draw(); };
+    draw();
+  });
+}
+
+function pad2_(n) { return ('0' + n).slice(-2); }
+/** Waktu WITA sekarang + n hari, format 'yyyy-MM-dd HH:mm' (untuk input blokir). */
+function witaPlusDays(n) {
+  var d = new Date(nowMs() + n * 86400000 + 8 * 3600000); // geser ke WITA, baca komponen UTC
+  return d.getUTCFullYear() + '-' + pad2_(d.getUTCMonth() + 1) + '-' + pad2_(d.getUTCDate()) + ' ' + pad2_(d.getUTCHours()) + ':' + pad2_(d.getUTCMinutes());
+}
+
+function blockForm(c) {
+  var body = openModal('Blokir Customer',
+    '<p>Customer <b>' + esc(c.display_name) + '</b> tidak akan bisa membuat order sampai waktu yang ditentukan.</p>' +
+    '<form id="blForm"><label>Durasi<select name="preset"><option value="1">1 hari</option><option value="3">3 hari</option><option value="7" selected>7 hari</option>' +
+    '<option value="30">30 hari</option><option value="custom">Pilih tanggal & jam…</option></select></label>' +
+    '<label id="blCustom" hidden>Sampai (WITA)<input type="datetime-local" name="custom"></label>' +
+    '<label>Alasan (opsional)<textarea name="reason" maxlength="200"></textarea></label>' +
+    '<div class="form-actions"><button type="button" class="btn" data-close>Batal</button><button class="btn danger" type="submit">Blokir</button></div></form>');
+  var f = $('#blForm', body);
+  f.preset.onchange = function () { $('#blCustom', body).hidden = f.preset.value !== 'custom'; };
+  bindForm(f, function (d) {
+    var until = d.preset === 'custom' ? String(d.custom || '').replace('T', ' ').slice(0, 16) : witaPlusDays(Number(d.preset));
+    if (!until) { toast('Pilih tanggal dan jam akhir blokir.', true); return; }
+    return call('blockCustomer', { id: c.id, until: until, reason: d.reason }).then(function () {
+      closeModal(); toast('Customer diblokir.'); if (S.view === 'customers') viewCustomers();
+    });
+  });
+}
+
 /**
  * Konfirmasi hapus aman. Server menghapus permanen bila belum pernah dipakai,
  * atau mengarsipkan bila sudah punya riwayat (nama tetap tampil di riwayat).
@@ -1236,6 +1340,11 @@ function cancelTripForm(t) {
   });
 }
 
+/** Reason (tebal) + detail bebas untuk satu order; kosong untuk order lama tanpa reason. */
+function reasonDetailText(o) {
+  return (o.reason ? '<b>' + esc(o.reason) + '</b><br>' : '') + (o.detail ? esc(o.detail) + '<br>' : '');
+}
+
 function extraText(extra) {
   return Object.keys(extra || {}).map(function (k) { return k === 'Detail' ? esc(extra[k]) : esc(k) + ': ' + esc(extra[k]); }).join('<br>');
 }
@@ -1266,10 +1375,10 @@ function tripDetailModal(id) {
       (t.note ? '<div>Catatan</div><div>' + esc(t.note) + '</div>' : '') + '</div>' +
       '<div class="toolbar">' + (active ? '<button class="btn primary" id="walkBtn">+ Tambah Penumpang</button><button class="btn" id="slotBtn">+ Slot</button>' : '') +
       '<button class="btn" id="manifestBtn">' + icon('printer') + ' Cetak Manifest</button></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>#</th><th>Nama penumpang/barang</th><th>Detail</th><th>Customer</th><th>Dibuat</th><th>Status</th><th></th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table><thead><tr><th>#</th><th>Nama penumpang/barang</th><th>Reason / Detail</th><th>Customer</th><th>Dibuat</th><th>Status</th><th></th></tr></thead><tbody>' +
       (orders.length ? orders.map(function (o) {
         var ok = o.status === 'CONFIRMED';
-        return '<tr class="' + (ok ? '' : 'dim') + '"><td>' + (ok ? ++no : '') + '</td><td>' + esc(o.item_name) + '</td><td>' + extraText(o.extra) + '</td><td>' +
+        return '<tr class="' + (ok ? '' : 'dim') + '"><td>' + (ok ? ++no : '') + '</td><td>' + esc(o.item_name) + '</td><td>' + reasonDetailText(o) + extraText(o.extra) + '</td><td>' +
           esc(o.customer_label) + '</td><td>' + esc(o.created_at) + '</td><td>' + pill(o.status, ORDER_LABEL[o.status]) +
           (o.cancel_reason ? '<br><span class="muted">' + esc(o.cancel_reason) + '</span>' : '') + '</td><td>' +
           (ok && isOps ? '<button class="btn small danger" data-remove="' + esc(o.id) + '">Keluarkan</button>' : '') + '</td></tr>';
@@ -1282,7 +1391,7 @@ function tripDetailModal(id) {
         orderForm('Tambah Penumpang (walk-in)', res.fields, function (d) {
           d.trip_id = id;
           return call('addWalkIn', d).then(function () { toast('Penumpang ditambahkan.'); refresh(); });
-        }, function () { tripDetailModal(id); }, '', true);
+        }, function () { tripDetailModal(id); }, '');
       };
       $('#slotBtn', body).onclick = function () { addSlotForm(t, refresh); };
     }
@@ -1305,11 +1414,15 @@ function tripDetailModal(id) {
 }
 
 /** Form isian order: nama + field dinamis. onSubmit(d) menerima {item_name, extra}. */
-function orderForm(title, fields, onSubmit, onBack, headerHtml, freeDetail) {
+function orderForm(title, fields, onSubmit, onBack, headerHtml) {
+  var reasons = ((S.data && S.data.reasons) || []).filter(function (r) { return r.active; });
   var body = openModal(title,
     (headerHtml || '') +
     '<form id="oForm"><label>Nama penumpang / barang<input name="item_name" required></label>' +
-    (freeDetail ? '<label>Detail (opsional)<input name="detail" maxlength="200" placeholder="mis. no. HP, tujuan, keterangan"></label>' : '') +
+    '<label>Reason *<select name="reason" required><option value="">- pilih reason -</option>' +
+    reasons.map(function (r) { return '<option>' + esc(r.name) + '</option>'; }).join('') + '</select></label>' +
+    (reasons.length ? '' : '<p class="muted" style="margin:-4px 0 8px">Belum ada reason aktif. Hubungi admin/operation untuk menambahkannya.</p>') +
+    '<label>Detail (opsional)<input name="detail" maxlength="200" placeholder="mis. no. HP, tujuan, keterangan"></label>' +
     fields.map(function (f) {
       var req = f.required ? ' required' : '';
       var lbl = esc(f.label) + (f.required ? ' *' : '');
@@ -1324,8 +1437,7 @@ function orderForm(title, fields, onSubmit, onBack, headerHtml, freeDetail) {
     '<div class="form-actions"><button type="button" class="btn" id="oBack">Batal</button><button class="btn primary" type="submit">Simpan</button></div></form>');
   $('#oBack', body).onclick = function () { if (onBack) onBack(); else closeModal(); };
   bindForm($('#oForm', body), function (d) {
-    var payload = { item_name: d.item_name, extra: {} };
-    if (freeDetail) payload.detail = d.detail || '';
+    var payload = { item_name: d.item_name, reason: d.reason, detail: d.detail || '', extra: {} };
     fields.forEach(function (f) { payload.extra[f.id] = d['f_' + f.id] || ''; });
     return onSubmit(payload);
   });
@@ -1356,7 +1468,10 @@ function loadSchedule() {
     });
     var el = $('#schedList');
     if (!el) return;
-    el.innerHTML = trips.length ? '<div class="trip-cards">' + trips.map(function (t) {
+    var blk = all.filter(function (t) { return t.blocked; })[0];
+    var banner = blk ? '<div class="form-banner urgent">' + icon('alert') + '<div><b>Akun Anda diblokir dari membuat order</b> sampai ' + esc(blk.blocked_until) +
+      ' WITA. Hubungi operation bila ada pertanyaan.</div></div>' : '';
+    el.innerHTML = banner + (trips.length ? '<div class="trip-cards">' + trips.map(function (t) {
       var pct = t.slots ? Math.min(100, Math.round(t.booked / t.slots * 100)) : 100;
       var info = '';
       if (t.state === 'BELUM_BUKA') info = 'Order dibuka ' + fmtDate(t.open_at);
@@ -1365,7 +1480,8 @@ function loadSchedule() {
       var btnLabel = 'Order';
       var reason = '';
       if (!t.can_order) {
-        if (t.state === 'BUKA' && t.my_count >= 1) reason = t.limit_mode === 'MAX1_THEN_WAR' ? 'Sudah order. Tambahan saat war ' + fmtDate(t.war_at) : 'Batas 1 order tercapai';
+        if (t.blocked) reason = 'Akun diblokir';
+        else if (t.state === 'BUKA' && t.my_count >= 1) reason = t.limit_mode === 'MAX1_THEN_WAR' ? 'Sudah order. Tambahan saat war ' + fmtDate(t.war_at) : 'Batas 1 order tercapai';
         else reason = STATE_LABEL[t.state];
       }
       return '<div class="trip-card deco-card s-' + esc(t.state) + '">' + cardDecor('ship') +
@@ -1378,7 +1494,7 @@ function loadSchedule() {
         (info ? '<div class="t-meta">' + esc(info) + '</div>' : '') + (t.note ? '<div class="t-meta">' + esc(t.note) + '</div>' : '') +
         '<button class="btn ' + (t.can_order ? 'primary' : '') + '" data-order="' + esc(t.id) + '"' + (t.can_order ? '' : ' disabled') + '>' +
         esc(t.can_order ? btnLabel : reason) + '</button></div>';
-    }).join('') + '</div>' : '<div class="card empty"><div class="empty-ill">' + icon('calendar') + '</div>Tidak ada jadwal.</div>';
+    }).join('') + '</div>' : '<div class="card empty"><div class="empty-ill">' + icon('calendar') + '</div>Tidak ada jadwal.</div>');
     if (!S.quiet) animateIn(el);
     var byId = {}; trips.forEach(function (t) { byId[t.id] = t; });
     $all('[data-order]', el).forEach(function (b) {
@@ -1412,7 +1528,7 @@ function viewMyOrders() {
       tabsHTML('moTabs', [['tiket', 'Tiket Seatruck', orders.length], ['site', 'Pengantaran di Site', dsent.length]], moTab) +
       '<div id="moSite"' + (moTab === 'site' ? '' : ' hidden') + '></div><div id="moTiket"' + (moTab === 'tiket' ? '' : ' hidden') + '>' +
       (orders.length ? '<div class="ticket-list">' + orders.map(function (o) {
-        var ex = extraText(o.extra);
+        var ex = reasonDetailText(o) + extraText(o.extra);
         return '<div class="ticket-row' + (o.status === 'CONFIRMED' ? '' : ' dim') + '"><span class="tr-cut"></span>' +
           dateTile(o.depart_at, String(o.depart_at || '').slice(11, 16)) +
           '<div class="tr-main">' + routeAnim(o.route_label) + '<div class="tr-item">' + esc(o.item_name) + '</div>' +
@@ -1576,7 +1692,11 @@ function renderTicket(o) {
     field('FLEET', S.user ? S.user.display_name : '-', 520, 244, 170, 17);
     field('NAMA PENUMPANG / BARANG', o.item_name, 50, 308, 450, 22);
     field('STATUS', 'Confirmed', 520, 308, 170, 17);
-    var extra = Object.keys(o.extra || {}).slice(0, 4).map(function (k) { return k + ': ' + o.extra[k]; }).join('   ·   ');
+    var extraParts = [];
+    if (o.reason) extraParts.push('Reason: ' + o.reason);
+    if (o.detail) extraParts.push('Detail: ' + o.detail);
+    Object.keys(o.extra || {}).slice(0, 4).forEach(function (k) { extraParts.push(k + ': ' + o.extra[k]); });
+    var extra = extraParts.join('   ·   ');
     if (extra) {
       c.fillStyle = '#4a5650';
       c.fillText(tkFit(c, extra, 640, 13.5, 10, 600), 50, 372);
@@ -1828,7 +1948,9 @@ function renderManifestBatch(items, opts) {
       c.font = tkFont(700, 12);
       var nameL = mfWrap(c, o.item_name, cols[1][1] - 14, 3);
       c.font = tkFont(500, 11);
-      var extra = Object.keys(o.extra || {}).map(function (k) { return k + ': ' + o.extra[k]; }).join('; ');
+      var extra = (o.reason ? 'Reason: ' + o.reason + '; ' : '') + (o.detail ? 'Detail: ' + o.detail + '; ' : '') +
+        Object.keys(o.extra || {}).map(function (k) { return k + ': ' + o.extra[k]; }).join('; ');
+      extra = extra.replace(/; $/, '');
       var extraL = extra ? mfWrap(c, extra, cols[2][1] - 14, 3) : ['-'];
       var custL = mfWrap(c, o.customer_label, cols[3][1] - 14, 2);
       var lines = Math.max(nameL.length, extraL.length, custL.length, 1);
@@ -3113,7 +3235,7 @@ function deliveredForm(t) {
 var VIEWS = {
   dashboard: viewDashboard,
   delivery: viewDelivery, cdelivery: viewCustomerDelivery, tasks: viewTasks,
-  users: viewUsers, types: viewTypes, routes: viewRoutes,
+  users: viewUsers, types: viewTypes, routes: viewRoutes, reasons: viewReasons, customers: viewCustomers,
   templates: viewTemplates, trips: viewTrips,
   schedule: viewSchedule, myorders: viewMyOrders, notifs: viewNotifs
 };

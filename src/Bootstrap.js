@@ -17,6 +17,7 @@ function bootstrap_(user) {
     order_types: listOrderTypes_(staff),
     routes: listRoutes_(staff),
     sites: listSites_(staff),
+    reasons: listReasons_(staff),
     dashboard: dashboard_(user)
   };
 
@@ -30,6 +31,7 @@ function bootstrap_(user) {
     b.trips.forEach(function (t) { ids[t.id] = true; });
     b.trip_orders = ordersViewByTrip_(ids);
     // pengantaran di site
+    b.customers = listCustomers_();
     b.fleets = listFleets_();
     b.seatrucks = listSeatrucks_();
     b.delivery_range = b.range;

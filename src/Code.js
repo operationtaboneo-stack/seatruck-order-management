@@ -65,6 +65,12 @@ var ACTIONS_ = {
   deleteField: { roles: ['admin'], write: true, fn: function (u, p) { return adminDeleteField_(p); } },
 
   // ---- admin & operation ----
+  reasons: { roles: ['admin', 'operation', 'customer'], fn: function (u, p) { return listReasons_(u.role !== 'customer' && p.include_inactive); } },
+  saveReason: { roles: ['admin', 'operation'], write: true, fn: function (u, p) { return saveReason_(p); } },
+  deleteReason: { roles: ['admin', 'operation'], write: true, fn: function (u, p) { return deleteReason_(p); } },
+  customers: { roles: ['operation'], fn: function () { return listCustomers_(); } },
+  blockCustomer: { roles: ['operation'], write: true, fn: function (u, p) { return blockCustomer_(u, p); } },
+  unblockCustomer: { roles: ['operation'], write: true, fn: function (u, p) { return unblockCustomer_(u, p); } },
   saveRoute: { roles: ['admin', 'operation'], write: true, fn: function (u, p) { return saveRoute_(p); } },
   deleteRoute: { roles: ['admin', 'operation'], write: true, fn: function (u, p) { return deleteRoute_(p); } },
 
